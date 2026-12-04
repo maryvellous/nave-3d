@@ -30,7 +30,7 @@ try{
   for(const x of [0.50,0.55,0.45,0.60,0.40,0.65,0.35]){
    await page.mouse.click(canvas.x+canvas.width*x,canvas.y+canvas.height*y);
    if((await hint.textContent()).includes('secondo punto')&&hits.length===0)hits.push([x,y]);
-   if((await value.textContent()).includes('quadretti'))break;
+   if((await value.textContent()).includes('quadretti')){hits.push([x,y]);break;}
   }
   if((await value.textContent()).includes('quadretti'))break;
  }
@@ -38,6 +38,37 @@ try{
  await page.keyboard.press('Escape');
  assert.equal(await ruler.getAttribute('aria-pressed'),'false');
  assert.equal(await page.locator('#measure-panel').isVisible(),false);
+ // Place a real stick figure, edit it and drag it between the two known ship hits.
+ const tokenKey='nave-3d:ship-pinnace:tokens:v1';
+ const stored=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)||'[]'),tokenKey);
+ await page.locator('#tokens').click();
+ await page.locator('#token-name').fill('Audrakin');
+ await page.locator('#token-color').fill('#e05252');
+ await page.locator('#token-add').click();
+ const at=([x,y])=>[canvas.x+canvas.width*x,canvas.y+canvas.height*y];
+ assert.equal(hits.length,2,'two usable surface points');
+ await page.mouse.click(...at(hits[0]));
+ assert.equal(await page.locator('#token-count').textContent(),'1');
+ const initial=(await stored())[0];
+ assert.equal(initial.name,'Audrakin');
+ assert.equal(initial.color,'#e05252');
+ await page.locator('#token-name').fill('Malindra');
+ assert.equal((await stored())[0].name,'Malindra');
+ await page.mouse.move(...at(hits[0]));
+ await page.mouse.down();
+ const destination=at(hits[1]);
+ await page.mouse.move(destination[0],destination[1],{steps:8});
+ await page.mouse.up();
+ assert.notDeepEqual((await stored())[0].position,initial.position,'figure dragged to new world position');
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.locator('#status').waitFor({state:'detached',timeout:120000});
+ await page.locator('#tokens').click();
+ assert.equal(await page.locator('#token-count').textContent(),'1');
+ assert.equal((await stored())[0].name,'Malindra');
+ await page.mouse.click(...destination);
+ await page.locator('#token-delete').click({timeout:5000});
+ assert.deepEqual(await stored(),[]);
+ await page.keyboard.press('Escape');
  mkdirSync('artifacts',{recursive:true});
  await page.screenshot({path:'artifacts/desktop.png',animations:'disabled'});
  await page.setViewportSize({width:390,height:844});
