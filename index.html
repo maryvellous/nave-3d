@@ -24,7 +24,25 @@ button:focus-visible,a:focus-visible{outline:2px solid #f6ddaa;outline-offset:3p
 #measure-panel{position:absolute;z-index:2;right:70px;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 54px);max-width:calc(100% - 88px);padding:10px 12px;border:1px solid #e9ddc767;border-radius:10px;background:#17242bee;color:#f0e5d2;font-size:13px;pointer-events:none}
 #measure-panel[hidden]{display:none}
 #measure-panel strong{display:block;color:#f6ddaa;font-size:16px}
-#viewport.measuring{cursor:crosshair}
+#viewport.measuring,#viewport.placing-token{cursor:crosshair}
+#tokens{position:absolute;right:max(17px,env(safe-area-inset-right));bottom:calc(max(18px,env(safe-area-inset-bottom)) + 108px);z-index:2;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;border:1px solid #e9ddc767;background:#17242bbb;color:#f0e5d2;backdrop-filter:blur(8px)}
+#tokens:disabled{opacity:.35;cursor:not-allowed}
+#tokens[aria-pressed="true"]{background:#e7cf99;color:#17242b;border-color:#e7cf99}
+#tokens svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#token-panel{position:absolute;z-index:2;right:70px;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 108px);width:260px;max-width:calc(100% - 88px);padding:12px;border:1px solid #e9ddc767;border-radius:12px;background:#17242bee;color:#f0e5d2;font-size:13px;box-shadow:0 6px 24px #0004}
+#token-panel[hidden]{display:none}
+#token-panel label{display:block;color:#dfd8c6;margin-bottom:4px;font-size:11px}
+#token-panel input{font:inherit;color:#f0e5d2;border:1px solid #e9ddc767;background:#131d25;border-radius:6px;min-width:0;height:34px}
+#token-name{width:100%;padding:0 8px}
+#token-color{width:44px;padding:3px;cursor:pointer}
+.token-fields{display:grid;grid-template-columns:1fr auto;gap:8px;margin:9px 0}
+.token-fields>div{min-width:0}
+.token-actions{display:flex;gap:6px}
+.token-actions button{flex:1;padding:8px 6px;border-radius:7px;border:1px solid #e9ddc767;background:#25343b;color:#f0e5d2;font-size:12px}
+.token-actions button[aria-pressed="true"]{background:#e7cf99;color:#17242b}
+.token-actions button:disabled{opacity:.4;cursor:not-allowed}
+#token-hint{margin:8px 0 0;font-size:11px;line-height:1.4;color:#dfd8c6}
+@media(max-height:400px){#token-panel{bottom:8px;max-height:calc(100% - 16px);overflow:auto}}
 #reset:hover,#reset:focus-visible{opacity:1;background:#2d3840}
 #reset svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
 #credit{position:absolute;bottom:max(25px,calc(env(safe-area-inset-bottom) + 8px));left:18px;z-index:2;color:#dfd8c6a8;font-size:10px;line-height:1.4;letter-spacing:.015em;text-decoration:none;opacity:.65;transition:opacity .15s}
@@ -49,6 +67,13 @@ button:focus-visible,a:focus-visible{outline:2px solid #f6ddaa;outline-offset:3p
 <button type="button" id="reset" title="Reimposta la visuale (R)" aria-label="Reimposta la visuale"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.4A8.7 8.7 0 1 1 5.3 17"/><path d="M3.4 4.5v6.2h6.2"/></svg></button>
 <button type="button" id="measure" disabled aria-pressed="false" title="Misura distanza (M)" aria-label="Misura distanza"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="8" rx="1" transform="rotate(-45 12 12)"/><path d="m8 13 2 2m1-5 2 2m1-5 2 2"/></svg></button>
 <div id="measure-panel" hidden role="status" aria-live="polite"><strong id="measure-value"></strong><span id="measure-hint"></span></div>
+<button type="button" id="tokens" disabled aria-pressed="false" title="Pedine (P)" aria-label="Pedine"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.6"/><path d="M12 8v7m-5-4 5-2 5 2m-5 4-4 5m4-5 4 5"/></svg></button>
+<section id="token-panel" hidden aria-label="Gestione pedine">
+ <strong>Pedine <span id="token-count">0</span></strong>
+ <div class="token-fields"><div><label for="token-name">Nome</label><input id="token-name" maxlength="24" placeholder="Nome facoltativo" autocomplete="off"></div><div><label for="token-color">Colore</label><input type="color" id="token-color" value="#60a5fa"></div></div>
+ <div class="token-actions"><button type="button" id="token-add" aria-pressed="false">+ Aggiungi</button><button type="button" id="token-delete" disabled>Elimina</button></div>
+ <p id="token-hint" role="status" aria-live="polite">Aggiungi o seleziona una pedina.</p>
+</section>
 </main>
 <script type="module">
 import * as THREE from 'three';
@@ -193,7 +218,7 @@ function resetCamera(){
 }
 document.querySelector('#reset').addEventListener('click',resetCamera);
 window.addEventListener('keydown',event=>{
- if(event.key.toLowerCase()==='r'&&!event.altKey&&!event.ctrlKey&&!event.metaKey)resetCamera();
+ if(event.key.toLowerCase()==='r'&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!isEditing(event))resetCamera();
 });
 function resize(){
  const width=viewport.clientWidth,height=Math.max(1,viewport.clientHeight);
@@ -214,7 +239,7 @@ observer.observe(viewport);
 
 // Double click / double tap to study real deck features and bulkheads.
 function focusPoint(event){
- if(!ship||measuring)return;
+ if(!ship||measuring||tokenMode)return;
  raycaster.far=Infinity;
  const rect=renderer.domElement.getBoundingClientRect();
  pointer.set((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1);
@@ -232,7 +257,7 @@ function focusPoint(event){
 renderer.domElement.addEventListener('dblclick',focusPoint);
 let tapTime=0,tapX=0,tapY=0;
 renderer.domElement.addEventListener('pointerup',event=>{
- if(event.pointerType!=='touch'||measuring)return;
+ if(event.pointerType!=='touch'||measuring||tokenMode)return;
  const now=performance.now();
  const repeated=now-tapTime<310&&Math.hypot(event.clientX-tapX,event.clientY-tapY)<25;
  tapTime=now;tapX=event.clientX;tapY=event.clientY;
@@ -262,6 +287,7 @@ function clearMeasurement(){
  measureHint.textContent='Tocca due punti sulla nave.';
 }
 function setMeasuring(active){
+ if(active&&tokenMode)setTokenMode(false);
  measuring=active;
  tapTime=0;
  clearMeasurement();
@@ -272,7 +298,7 @@ function setMeasuring(active){
 measureButton.addEventListener('click',()=>setMeasuring(!measuring));
 window.addEventListener('keydown',event=>{
  if(event.repeat||event.altKey||event.ctrlKey||event.metaKey||!ship)return;
- if(event.key.toLowerCase()==='m')setMeasuring(!measuring);
+ if(event.key.toLowerCase()==='m'&&!isEditing(event))setMeasuring(!measuring);
  if(event.key==='Escape'&&measuring)setMeasuring(false);
 });
 function addMeasurePoint(event){
@@ -307,13 +333,16 @@ let candidate=null;
 renderer.domElement.addEventListener('pointerdown',event=>{
  activePointers.add(event.pointerId);
  if(activePointers.size!==1){candidate=null;return;}
- if(measuring&&event.button===0)candidate={id:event.pointerId,x:event.clientX,y:event.clientY};
+ if((measuring||tokenMode)&&event.button===0)candidate={id:event.pointerId,x:event.clientX,y:event.clientY};
 });
 renderer.domElement.addEventListener('pointermove',event=>{
  if(candidate?.id===event.pointerId&&Math.hypot(event.clientX-candidate.x,event.clientY-candidate.y)>8)candidate=null;
 });
 window.addEventListener('pointerup',event=>{
- if(measuring&&candidate?.id===event.pointerId&&activePointers.size===1&&Math.hypot(event.clientX-candidate.x,event.clientY-candidate.y)<=8)addMeasurePoint(event);
+ if(candidate?.id===event.pointerId&&activePointers.size===1&&Math.hypot(event.clientX-candidate.x,event.clientY-candidate.y)<=8){
+  if(measuring)addMeasurePoint(event);
+  else if(tokenMode)handleTokenTap(event);
+ }
  if(candidate?.id===event.pointerId)candidate=null;
  activePointers.delete(event.pointerId);
 });
@@ -322,6 +351,201 @@ window.addEventListener('pointercancel',event=>{
  candidate=null;
 });
 window.addEventListener('blur',()=>{activePointers.clear();candidate=null;});
+
+// Lightweight, persistent 3D stick figures. No team categories or duplication.
+const tokenButton=document.querySelector('#tokens');
+const tokenPanel=document.querySelector('#token-panel');
+const tokenName=document.querySelector('#token-name');
+const tokenColor=document.querySelector('#token-color');
+const tokenAdd=document.querySelector('#token-add');
+const tokenDelete=document.querySelector('#token-delete');
+const tokenHint=document.querySelector('#token-hint');
+const tokenCount=document.querySelector('#token-count');
+const tokenGroup=new THREE.Group();
+scene.add(tokenGroup);
+const TOKEN_KEY='nave-3d:ship-pinnace:tokens:v1';
+const tokens=[];
+let tokenMode=false,placingToken=false,selectedToken=null,dragToken=null;
+const tokenBaseGeometry=new THREE.CylinderGeometry(.52,.52,.09,24);
+const tokenHeadGeometry=new THREE.SphereGeometry(.20,12,10);
+const tokenLimbGeometry=new THREE.CylinderGeometry(.065,.065,1,8);
+const tokenPickGeometry=new THREE.CylinderGeometry(.53,.53,1.7,12);
+const tokenPickMaterial=new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false,colorWrite:false});
+const selectionGeometry=new THREE.RingGeometry(.54,.65,28);
+const selectionMaterial=new THREE.MeshBasicMaterial({color:0xffe6a1,side:THREE.DoubleSide});
+const selectionRing=new THREE.Mesh(selectionGeometry,selectionMaterial);
+selectionRing.rotation.x=-Math.PI/2;
+selectionRing.visible=false;
+tokenGroup.add(selectionRing);
+function isEditing(event){return /^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName||'')||event.target?.isContentEditable;}
+function shipHit(event){
+ const rect=renderer.domElement.getBoundingClientRect();
+ pointer.set((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1);
+ raycaster.setFromCamera(pointer,camera);
+ return raycaster.intersectObject(ship,true)[0]||null;
+}
+function tokenHit(event){
+ const rect=renderer.domElement.getBoundingClientRect();
+ pointer.set((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1);
+ raycaster.setFromCamera(pointer,camera);
+ const hits=raycaster.intersectObjects(tokens.map(t=>t.pick),false);
+ if(!hits.length)return null;
+ const surface=raycaster.intersectObject(ship,true)[0];
+ if(surface&&surface.distance<hits[0].distance-.12)return null;
+ return hits[0].object.userData.token;
+}
+function makeLimb(group,material,a,b){
+ const start=new THREE.Vector3(...a),end=new THREE.Vector3(...b);
+ const delta=end.clone().sub(start);
+ const limb=new THREE.Mesh(tokenLimbGeometry,material);
+ limb.position.copy(start).add(end).multiplyScalar(.5);
+ limb.scale.y=delta.length();
+ limb.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());
+ group.add(limb);
+}
+function refreshLabel(t){
+ if(t.label){
+  t.group.remove(t.label);
+  t.label.material.map.dispose();
+  t.label.material.dispose();
+  t.label=null;
+ }
+ if(!t.name)return;
+ const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+ ctx.font='bold 34px system-ui';
+ canvas.width=Math.ceil(ctx.measureText(t.name).width)+32;
+ canvas.height=58;
+ ctx.font='bold 34px system-ui';
+ ctx.fillStyle='#17242b';
+ ctx.beginPath();ctx.roundRect(0,0,canvas.width,canvas.height,10);ctx.fill();
+ ctx.fillStyle='#fff4dc';ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.fillText(t.name,canvas.width/2,canvas.height/2);
+ const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
+ t.label=new THREE.Sprite(new THREE.SpriteMaterial({map,depthWrite:false,toneMapped:false}));
+ t.label.position.y=2.04;t.label.scale.set(canvas.width/58*.42,.42,1);
+ t.group.add(t.label);
+}
+function createToken(position,name,color){
+ const group=new THREE.Group();
+ const material=new THREE.MeshBasicMaterial({color,toneMapped:false});
+ const base=new THREE.Mesh(tokenBaseGeometry,material);base.position.y=.045;group.add(base);
+ const head=new THREE.Mesh(tokenHeadGeometry,material);head.position.y=1.48;group.add(head);
+ makeLimb(group,material,[0,.64,0],[0,1.28,0]);
+ makeLimb(group,material,[0,1.22,0],[-.39,.9,0]);
+ makeLimb(group,material,[0,1.22,0],[.39,.9,0]);
+ makeLimb(group,material,[0,.68,0],[-.26,.12,0]);
+ makeLimb(group,material,[0,.68,0],[.26,.12,0]);
+ const pick=new THREE.Mesh(tokenPickGeometry,tokenPickMaterial);pick.position.y=.85;group.add(pick);
+ group.position.copy(position);
+ const t={group,material,pick,name,color,label:null};
+ pick.userData.token=t;
+ tokens.push(t);tokenGroup.add(group);
+ refreshLabel(t);
+ return t;
+}
+function persistTokens(){
+ try{
+  localStorage.setItem(TOKEN_KEY,JSON.stringify(tokens.map(t=>({name:t.name,color:t.color,position:t.group.position.toArray()}))));
+ }catch(error){console.warn('Pedine non salvate localmente',error);}
+ tokenCount.textContent=String(tokens.length);
+}
+function restoreTokens(){
+ try{
+  const saved=JSON.parse(localStorage.getItem(TOKEN_KEY)||'[]');
+  if(Array.isArray(saved))for(const t of saved){
+   if(Array.isArray(t.position)&&t.position.length===3&&t.position.every(Number.isFinite)&&typeof t.name==='string'&&/^#[0-9a-f]{6}$/i.test(t.color)){
+    createToken(new THREE.Vector3(...t.position),t.name.slice(0,24),t.color);
+   }
+  }
+ }catch(error){console.warn('Pedine salvate non leggibili',error);}
+ tokenCount.textContent=String(tokens.length);
+}
+function updateTokenPanel(){
+ tokenAdd.setAttribute('aria-pressed',String(placingToken));
+ viewport.classList.toggle('placing-token',tokenMode&&placingToken);
+ tokenDelete.disabled=!selectedToken;
+ selectionRing.visible=tokenMode&&!!selectedToken;
+ if(selectedToken)selectionRing.position.copy(selectedToken.group.position).add(new THREE.Vector3(0,.1,0));
+ tokenHint.textContent=placingToken?'Tocca un punto della nave.':selectedToken?'Trascina la pedina per spostarla.':'Aggiungi o seleziona una pedina.';
+}
+function selectToken(t){
+ selectedToken=t;
+ if(t){tokenName.value=t.name;tokenColor.value=t.color;}
+ updateTokenPanel();
+}
+function finishTokenDrag(){
+ if(!dragToken)return;
+ dragToken=null;
+ controls.enabled=true;
+ persistTokens();
+}
+function setTokenMode(active){
+ if(active&&measuring)setMeasuring(false);
+ finishTokenDrag();
+ tokenMode=active;placingToken=false;selectedToken=null;tapTime=0;
+ tokenButton.setAttribute('aria-pressed',String(active));
+ tokenPanel.hidden=!active;
+ updateTokenPanel();
+}
+tokenButton.addEventListener('click',()=>setTokenMode(!tokenMode));
+tokenAdd.addEventListener('click',()=>{
+ placingToken=!placingToken;
+ if(placingToken){selectedToken=null;tokenName.value='';}
+ updateTokenPanel();
+});
+tokenName.addEventListener('input',()=>{
+ if(!selectedToken)return;
+ selectedToken.name=tokenName.value.trim();refreshLabel(selectedToken);persistTokens();
+});
+tokenColor.addEventListener('input',()=>{
+ if(!selectedToken)return;
+ selectedToken.color=tokenColor.value;selectedToken.material.color.set(tokenColor.value);persistTokens();
+});
+tokenDelete.addEventListener('click',()=>{
+ if(!selectedToken)return;
+ const t=selectedToken;selectedToken=null;
+ tokens.splice(tokens.indexOf(t),1);
+ tokenGroup.remove(t.group);
+ t.material.dispose();
+ if(t.label){t.label.material.map.dispose();t.label.material.dispose();}
+ updateTokenPanel();persistTokens();
+});
+window.addEventListener('keydown',event=>{
+ if(event.repeat||event.altKey||event.ctrlKey||event.metaKey||!ship)return;
+ if(event.key.toLowerCase()==='p'&&!isEditing(event))setTokenMode(!tokenMode);
+ if(event.key==='Escape'&&tokenMode)setTokenMode(false);
+});
+function handleTokenTap(event){
+ if(placingToken){
+  const hit=shipHit(event);if(!hit)return;
+  const t=createToken(hit.point,tokenName.value.trim(),tokenColor.value);
+  placingToken=false;selectToken(t);persistTokens();
+ }else selectToken(tokenHit(event));
+}
+// Capture before OrbitControls handles pointerdown: only a picked figure consumes a drag.
+renderer.domElement.addEventListener('pointerdown',event=>{
+ if(!tokenMode||placingToken||event.button!==0||activePointers.size||dragToken)return;
+ const t=tokenHit(event);if(!t)return;
+ selectToken(t);
+ dragToken={id:event.pointerId,x:event.clientX,y:event.clientY,moved:false};
+ controls.enabled=false;
+ renderer.domElement.setPointerCapture(event.pointerId);
+ event.stopImmediatePropagation();
+},true);
+renderer.domElement.addEventListener('pointermove',event=>{
+ if(dragToken?.id!==event.pointerId)return;
+ if(!dragToken.moved&&Math.hypot(event.clientX-dragToken.x,event.clientY-dragToken.y)<5)return;
+ dragToken.moved=true;
+ const hit=shipHit(event);
+ if(hit&&selectedToken){selectedToken.group.position.copy(hit.point);updateTokenPanel();}
+},true);
+for(const type of ['pointerup','pointercancel','lostpointercapture']){
+ renderer.domElement.addEventListener(type,event=>{
+  if(dragToken?.id!==event.pointerId)return;
+  finishTokenDrag();
+ },true);
+}
+window.addEventListener('blur',finishTokenDrag);
 
 function render(){
  requestAnimationFrame(render);
@@ -353,6 +577,8 @@ try{
  scene.add(ship);
  fitCamera();
  measureButton.disabled=false;
+ tokenButton.disabled=false;
+ restoreTokens();
  status.classList.add('dismissed');
  setTimeout(()=>status.remove(),360);
 }catch(error){
