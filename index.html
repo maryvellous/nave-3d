@@ -17,6 +17,14 @@ main{position:relative;width:100%;height:100%;overflow:hidden;background:radial-
 button{cursor:pointer;font:inherit}
 button:focus-visible,a:focus-visible{outline:2px solid #f6ddaa;outline-offset:3px}
 #reset{position:absolute;right:max(17px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));z-index:2;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;border:1px solid #e9ddc767;background:#17242bbb;color:#f0e5d2;backdrop-filter:blur(8px);opacity:.66;transition:opacity .15s,background .15s}
+#measure{position:absolute;right:max(17px,env(safe-area-inset-right));bottom:calc(max(18px,env(safe-area-inset-bottom)) + 54px);z-index:2;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;border:1px solid #e9ddc767;background:#17242bbb;color:#f0e5d2;backdrop-filter:blur(8px)}
+#measure:disabled{opacity:.35;cursor:not-allowed}
+#measure[aria-pressed="true"]{background:#e7cf99;color:#17242b;border-color:#e7cf99}
+#measure svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#measure-panel{position:absolute;z-index:2;right:70px;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 54px);max-width:calc(100% - 88px);padding:10px 12px;border:1px solid #e9ddc767;border-radius:10px;background:#17242bee;color:#f0e5d2;font-size:13px;pointer-events:none}
+#measure-panel[hidden]{display:none}
+#measure-panel strong{display:block;color:#f6ddaa;font-size:16px}
+#viewport.measuring{cursor:crosshair}
 #reset:hover,#reset:focus-visible{opacity:1;background:#2d3840}
 #reset svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
 #credit{position:absolute;bottom:max(25px,calc(env(safe-area-inset-bottom) + 8px));left:18px;z-index:2;color:#dfd8c6a8;font-size:10px;line-height:1.4;letter-spacing:.015em;text-decoration:none;opacity:.65;transition:opacity .15s}
@@ -39,6 +47,8 @@ button:focus-visible,a:focus-visible{outline:2px solid #f6ddaa;outline-offset:3p
 <div id="status" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span><span id="status-message">Caricamento del nuovo modello…</span></div>
 
 <button type="button" id="reset" title="Reimposta la visuale (R)" aria-label="Reimposta la visuale"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.4A8.7 8.7 0 1 1 5.3 17"/><path d="M3.4 4.5v6.2h6.2"/></svg></button>
+<button type="button" id="measure" disabled aria-pressed="false" title="Misura distanza (M)" aria-label="Misura distanza"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="8" rx="1" transform="rotate(-45 12 12)"/><path d="m8 13 2 2m1-5 2 2m1-5 2 2"/></svg></button>
+<div id="measure-panel" hidden role="status" aria-live="polite"><strong id="measure-value"></strong><span id="measure-hint"></span></div>
 </main>
 <script type="module">
 import * as THREE from 'three';
@@ -98,7 +108,7 @@ const pointer=new THREE.Vector2();
 const deckDetails=new THREE.Group();
 scene.add(deckDetails);
 
-// High-detail, real-scale historical sailing pinnace (~39.8 × 9.6 m).
+// Ship Pinnace (Poly Haven) — high-detail, real-scale historical sailing pinnace (~39.8 × 9.6 m).
 // Source: https://polyhaven.com/a/ship_pinnace
 // Authors: James Ray Cock, Nicolò Zubbini, Rico Cilliers, Yann Kervran
 // Creative Commons Zero (CC0): https://creativecommons.org/publicdomain/zero/1.0/
@@ -204,7 +214,7 @@ observer.observe(viewport);
 
 // Double click / double tap to study real deck features and bulkheads.
 function focusPoint(event){
- if(!ship)return;
+ if(!ship||measuring)return;
  raycaster.far=Infinity;
  const rect=renderer.domElement.getBoundingClientRect();
  pointer.set((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1);
@@ -222,13 +232,96 @@ function focusPoint(event){
 renderer.domElement.addEventListener('dblclick',focusPoint);
 let tapTime=0,tapX=0,tapY=0;
 renderer.domElement.addEventListener('pointerup',event=>{
- if(event.pointerType!=='touch')return;
+ if(event.pointerType!=='touch'||measuring)return;
  const now=performance.now();
  const repeated=now-tapTime<310&&Math.hypot(event.clientX-tapX,event.clientY-tapY)<25;
  tapTime=now;tapX=event.clientX;tapY=event.clientY;
  if(repeated)focusPoint(event);
 });
 controls.addEventListener('start',()=>{hasUserMovedCamera=true});
+
+// Ruler: real world-space ray hits on the ship, independent of camera zoom.
+const measureButton=document.querySelector('#measure');
+const measurePanel=document.querySelector('#measure-panel');
+const measureValue=document.querySelector('#measure-value');
+const measureHint=document.querySelector('#measure-hint');
+const measurement=new THREE.Group();
+scene.add(measurement);
+const markerGeometry=new THREE.SphereGeometry(.12,12,8);
+const markerMaterial=new THREE.MeshBasicMaterial({color:0xffdc83,depthTest:false,depthWrite:false});
+const lineMaterial=new THREE.LineBasicMaterial({color:0xffdc83,depthTest:false,depthWrite:false});
+let measuring=false;
+let measurePoints=[];
+function clearMeasurement(){
+ for(const child of [...measurement.children]){
+  measurement.remove(child);
+  if(child.isLine)child.geometry.dispose();
+ }
+ measurePoints=[];
+ measureValue.textContent='';
+ measureHint.textContent='Tocca due punti sulla nave.';
+}
+function setMeasuring(active){
+ measuring=active;
+ tapTime=0;
+ clearMeasurement();
+ measureButton.setAttribute('aria-pressed',String(active));
+ measurePanel.hidden=!active;
+ viewport.classList.toggle('measuring',active);
+}
+measureButton.addEventListener('click',()=>setMeasuring(!measuring));
+window.addEventListener('keydown',event=>{
+ if(event.repeat||event.altKey||event.ctrlKey||event.metaKey||!ship)return;
+ if(event.key.toLowerCase()==='m')setMeasuring(!measuring);
+ if(event.key==='Escape'&&measuring)setMeasuring(false);
+});
+function addMeasurePoint(event){
+ if(!ship)return;
+ const rect=renderer.domElement.getBoundingClientRect();
+ pointer.set((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1);
+ raycaster.setFromCamera(pointer,camera);
+ const hit=raycaster.intersectObject(ship,true)[0];
+ if(!hit)return;
+ if(measurePoints.length===2)clearMeasurement();
+ measurePoints.push(hit.point.clone());
+ const marker=new THREE.Mesh(markerGeometry,markerMaterial);
+ marker.position.copy(hit.point);
+ marker.renderOrder=10;
+ measurement.add(marker);
+ if(measurePoints.length===1){
+  measureHint.textContent='Ora scegli il secondo punto.';
+  return;
+ }
+ const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(measurePoints),lineMaterial);
+ line.renderOrder=9;
+ measurement.add(line);
+ // glTF coordinates are in metres; the imported ship retains its original scale.
+ const metres=measurePoints[0].distanceTo(measurePoints[1]);
+ const format=n=>n.toLocaleString('it-IT',{maximumFractionDigits:2});
+ measureValue.textContent=format(metres)+' m · '+format(metres/1.5)+' quadretti';
+ measureHint.textContent='Distanza 3D in linea retta · 1 quadretto = 1,5 m. Tocca per ricominciare.';
+}
+// A drag or multi-touch gesture remains a camera operation, not a ruler click.
+const activePointers=new Set();
+let candidate=null;
+renderer.domElement.addEventListener('pointerdown',event=>{
+ activePointers.add(event.pointerId);
+ if(activePointers.size!==1){candidate=null;return;}
+ if(measuring&&event.button===0)candidate={id:event.pointerId,x:event.clientX,y:event.clientY};
+});
+renderer.domElement.addEventListener('pointermove',event=>{
+ if(candidate?.id===event.pointerId&&Math.hypot(event.clientX-candidate.x,event.clientY-candidate.y)>8)candidate=null;
+});
+window.addEventListener('pointerup',event=>{
+ if(measuring&&candidate?.id===event.pointerId&&activePointers.size===1&&Math.hypot(event.clientX-candidate.x,event.clientY-candidate.y)<=8)addMeasurePoint(event);
+ if(candidate?.id===event.pointerId)candidate=null;
+ activePointers.delete(event.pointerId);
+});
+window.addEventListener('pointercancel',event=>{
+ activePointers.delete(event.pointerId);
+ candidate=null;
+});
+window.addEventListener('blur',()=>{activePointers.clear();candidate=null;});
 
 function render(){
  requestAnimationFrame(render);
@@ -259,6 +352,7 @@ try{
  });
  scene.add(ship);
  fitCamera();
+ measureButton.disabled=false;
  status.classList.add('dismissed');
  setTimeout(()=>status.remove(),360);
 }catch(error){
