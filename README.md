@@ -1,6 +1,6 @@
 # Nave 3D — grande nave a vela
 
-Visualizzatore web con **un modello 3D realistico e strutturalmente più grande**, al posto del precedente piccolo galeone. L'interfaccia resta volutamente minimale, con sola camera orbitale/zoom, doppio tap/clic per studiare un dettaglio, panoramica e reset.
+Visualizzatore web con **un modello 3D realistico e strutturalmente più grande**, al posto del precedente piccolo galeone. L'interfaccia resta volutamente minimale, con camera orbitale/zoom, doppio tap/clic per studiare un dettaglio, panoramica, reset e righello 3D.
 
 ## Il modello nuovo
 
@@ -31,6 +31,10 @@ Il modello precedente non viene più utilizzato. Se l'importazione fallisce, il 
 - Tasto destro o due dita per spostare la vista.
 - Doppio clic/doppio tap su un dettaglio per avvicinarti.
 - Piccolo pulsante ↶ oppure **R** per tornare alla vista iniziale.
+
+## Misurare distanze per D&D
+
+Premi il pulsante righello (o **M**) e seleziona due punti sulla superficie della nave. Il segmento mostra la distanza 3D in linea retta, in metri e quadretti da 1,5 m. Non è un percorso lungo il ponte. Il terzo clic inizia una nuova misura; premi nuovamente il righello o **Esc** per uscire. Rotazione, zoom e pan rimangono disponibili anche durante la misurazione.
 
 ## Avvio e pubblicazione
 
