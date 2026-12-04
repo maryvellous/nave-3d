@@ -41,6 +41,9 @@ button:focus-visible,a:focus-visible{outline:2px solid #f6ddaa;outline-offset:3p
 .token-actions button{flex:1;padding:8px 6px;border-radius:7px;border:1px solid #e9ddc767;background:#25343b;color:#f0e5d2;font-size:12px}
 .token-actions button[aria-pressed="true"]{background:#e7cf99;color:#17242b}
 .token-actions button:disabled{opacity:.4;cursor:not-allowed}
+#token-movement{position:absolute;top:max(16px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:2;max-width:calc(100% - 24px);padding:10px 16px;border:1px solid #e9ddc767;border-radius:12px;background:#17242ef2;color:#f6ddaa;font-size:15px;text-align:center;pointer-events:none;white-space:nowrap;box-shadow:0 4px 16px #0005;font-variant-numeric:tabular-nums}
+#token-movement[hidden]{display:none}
+#token-movement strong{font-size:20px}
 #token-hint{margin:8px 0 0;font-size:11px;line-height:1.4;color:#dfd8c6}
 @media(max-height:400px){#token-panel{bottom:8px;max-height:calc(100% - 16px);overflow:auto}}
 #reset:hover,#reset:focus-visible{opacity:1;background:#2d3840}
@@ -74,6 +77,7 @@ button:focus-visible,a:focus-visible{outline:2px solid #f6ddaa;outline-offset:3p
  <div class="token-actions"><button type="button" id="token-add" aria-pressed="false">+ Aggiungi</button><button type="button" id="token-delete" disabled>Elimina</button></div>
  <p id="token-hint" role="status" aria-live="polite">Aggiungi o seleziona una pedina.</p>
 </section>
+<div id="token-movement" hidden aria-label="Distanza dello spostamento"><strong id="token-metres">0 m</strong><span id="token-squares"></span></div>
 </main>
 <script type="module">
 import * as THREE from 'three';
@@ -239,7 +243,7 @@ observer.observe(viewport);
 
 // Double click / double tap to study real deck features and bulkheads.
 function focusPoint(event){
- if(!ship||measuring||tokenMode)return;
+ if(!ship||measuring||tokenMode||tokenHit(event))return;
  raycaster.far=Infinity;
  const rect=renderer.domElement.getBoundingClientRect();
  pointer.set((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1);
@@ -257,7 +261,7 @@ function focusPoint(event){
 renderer.domElement.addEventListener('dblclick',focusPoint);
 let tapTime=0,tapX=0,tapY=0;
 renderer.domElement.addEventListener('pointerup',event=>{
- if(event.pointerType!=='touch'||measuring||tokenMode)return;
+ if(event.pointerType!=='touch'||measuring||tokenMode||tokenHit(event))return;
  const now=performance.now();
  const repeated=now-tapTime<310&&Math.hypot(event.clientX-tapX,event.clientY-tapY)<25;
  tapTime=now;tapX=event.clientX;tapY=event.clientY;
@@ -361,6 +365,9 @@ const tokenAdd=document.querySelector('#token-add');
 const tokenDelete=document.querySelector('#token-delete');
 const tokenHint=document.querySelector('#token-hint');
 const tokenCount=document.querySelector('#token-count');
+const movementReadout=document.querySelector('#token-movement');
+const movementMetres=document.querySelector('#token-metres');
+const movementSquares=document.querySelector('#token-squares');
 const tokenGroup=new THREE.Group();
 scene.add(tokenGroup);
 const TOKEN_KEY='nave-3d:ship-pinnace:tokens:v1';
@@ -370,13 +377,29 @@ const tokenBaseGeometry=new THREE.CylinderGeometry(.52,.52,.09,24);
 const tokenHeadGeometry=new THREE.SphereGeometry(.20,12,10);
 const tokenLimbGeometry=new THREE.CylinderGeometry(.065,.065,1,8);
 const tokenPickGeometry=new THREE.CylinderGeometry(.53,.53,1.7,12);
-const tokenPickMaterial=new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false,colorWrite:false});
+const tokenPickMaterial=new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false,colorWrite:false,side:THREE.DoubleSide});
 const selectionGeometry=new THREE.RingGeometry(.54,.65,28);
 const selectionMaterial=new THREE.MeshBasicMaterial({color:0xffe6a1,side:THREE.DoubleSide});
 const selectionRing=new THREE.Mesh(selectionGeometry,selectionMaterial);
 selectionRing.rotation.x=-Math.PI/2;
 selectionRing.visible=false;
 tokenGroup.add(selectionRing);
+const movementLineGeometry=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]);
+const movementLine=new THREE.Line(movementLineGeometry,new THREE.LineBasicMaterial({color:0xffe6a1,depthTest:false,depthWrite:false}));
+movementLine.renderOrder=12;movementLine.visible=false;movementLine.frustumCulled=false;
+tokenGroup.add(movementLine);
+function showMovement(){
+ const t=dragToken.token;
+ const metres=dragToken.origin.distanceTo(t.group.position);
+ const format=n=>n.toLocaleString('it-IT',{maximumFractionDigits:2});
+ movementMetres.textContent=format(metres)+' m';
+ movementSquares.textContent=' · '+format(metres/1.5)+' quadretti';
+ const a=dragToken.origin,b=t.group.position;
+ const p=movementLineGeometry.attributes.position;
+ p.setXYZ(0,a.x,a.y+.12,a.z);p.setXYZ(1,b.x,b.y+.12,b.z);p.needsUpdate=true;
+ movementLine.visible=true;movementReadout.hidden=false;
+}
+function hideMovement(){movementLine.visible=false;movementReadout.hidden=true;}
 function isEditing(event){return /^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName||'')||event.target?.isContentEditable;}
 function shipHit(event){
  const rect=renderer.domElement.getBoundingClientRect();
@@ -385,10 +408,13 @@ function shipHit(event){
  return raycaster.intersectObject(ship,true)[0]||null;
 }
 function tokenHit(event){
+ if(!ship||!tokens.length)return null;
+ tokenGroup.updateMatrixWorld(true);
+ camera.updateMatrixWorld(true);
  const rect=renderer.domElement.getBoundingClientRect();
  pointer.set((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1);
  raycaster.setFromCamera(pointer,camera);
- const hits=raycaster.intersectObjects(tokens.map(t=>t.pick),false);
+ const hits=raycaster.intersectObjects(tokens.flatMap(t=>t.label?[t.pick,t.label]:[t.pick]),false);
  if(!hits.length)return null;
  const surface=raycaster.intersectObject(ship,true)[0];
  if(surface&&surface.distance<hits[0].distance-.12)return null;
@@ -422,6 +448,7 @@ function refreshLabel(t){
  ctx.fillText(t.name,canvas.width/2,canvas.height/2);
  const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
  t.label=new THREE.Sprite(new THREE.SpriteMaterial({map,depthWrite:false,toneMapped:false}));
+ t.label.userData.token=t;
  t.label.position.y=2.04;t.label.scale.set(canvas.width/58*.42,.42,1);
  t.group.add(t.label);
 }
@@ -464,9 +491,9 @@ function updateTokenPanel(){
  tokenAdd.setAttribute('aria-pressed',String(placingToken));
  viewport.classList.toggle('placing-token',tokenMode&&placingToken);
  tokenDelete.disabled=!selectedToken;
- selectionRing.visible=tokenMode&&!!selectedToken;
+ selectionRing.visible=(tokenMode||!!dragToken)&&!!selectedToken;
  if(selectedToken)selectionRing.position.copy(selectedToken.group.position).add(new THREE.Vector3(0,.1,0));
- tokenHint.textContent=placingToken?'Tocca un punto della nave.':selectedToken?'Trascina la pedina per spostarla.':'Aggiungi o seleziona una pedina.';
+ tokenHint.textContent=placingToken?'Tocca un punto della nave.':selectedToken?'Trascina la pedina per spostarla.':'Aggiungi o seleziona una pedina. Puoi trascinarle anche a pannello chiuso.';
 }
 function selectToken(t){
  selectedToken=t;
@@ -477,6 +504,8 @@ function finishTokenDrag(){
  if(!dragToken)return;
  dragToken=null;
  controls.enabled=true;
+ hideMovement();
+ updateTokenPanel();
  persistTokens();
 }
 function setTokenMode(active){
@@ -524,10 +553,11 @@ function handleTokenTap(event){
 }
 // Capture before OrbitControls handles pointerdown: only a picked figure consumes a drag.
 renderer.domElement.addEventListener('pointerdown',event=>{
- if(!tokenMode||placingToken||event.button!==0||activePointers.size||dragToken)return;
+ if(measuring||placingToken||event.button!==0||activePointers.size||dragToken)return;
  const t=tokenHit(event);if(!t)return;
  selectToken(t);
- dragToken={id:event.pointerId,x:event.clientX,y:event.clientY,moved:false};
+ dragToken={id:event.pointerId,x:event.clientX,y:event.clientY,moved:false,token:t,origin:t.group.position.clone()};
+ updateTokenPanel();
  controls.enabled=false;
  renderer.domElement.setPointerCapture(event.pointerId);
  event.stopImmediatePropagation();
@@ -537,12 +567,13 @@ renderer.domElement.addEventListener('pointermove',event=>{
  if(!dragToken.moved&&Math.hypot(event.clientX-dragToken.x,event.clientY-dragToken.y)<5)return;
  dragToken.moved=true;
  const hit=shipHit(event);
- if(hit&&selectedToken){selectedToken.group.position.copy(hit.point);updateTokenPanel();}
+ if(hit){dragToken.token.group.position.copy(hit.point);updateTokenPanel();showMovement();}
 },true);
 for(const type of ['pointerup','pointercancel','lostpointercapture']){
  renderer.domElement.addEventListener(type,event=>{
   if(dragToken?.id!==event.pointerId)return;
   finishTokenDrag();
+  if(type==='pointerup')event.stopImmediatePropagation();
  },true);
 }
 window.addEventListener('blur',finishTokenDrag);
