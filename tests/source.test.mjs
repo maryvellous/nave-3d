@@ -35,3 +35,12 @@ test('inline ES module has valid JavaScript syntax', () => {
   rmSync(dir, { recursive:true, force:true });
  }
 });
+
+test('ruler uses world-space surface hits and a 1.5 metre D&D square', () => {
+ assert.match(html, /id="measure" disabled aria-pressed="false"/);
+ assert.match(html, /function addMeasurePoint/);
+ assert.match(html, /measurePoints\[0\]\.distanceTo\(measurePoints\[1\]\)/);
+ assert.match(html, /metres\/1\.5/);
+ assert.match(html, /activePointers\.size===1/);
+ assert.match(html, /measureButton\.disabled=false/);
+});
