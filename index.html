@@ -490,7 +490,7 @@ function setTokenMode(active){
 tokenButton.addEventListener('click',()=>setTokenMode(!tokenMode));
 tokenAdd.addEventListener('click',()=>{
  placingToken=!placingToken;
- if(placingToken){selectedToken=null;tokenName.value='';}
+ if(placingToken){if(selectedToken)tokenName.value='';selectedToken=null;}
  updateTokenPanel();
 });
 tokenName.addEventListener('input',()=>{
