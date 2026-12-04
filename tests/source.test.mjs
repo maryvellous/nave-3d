@@ -49,8 +49,16 @@ test('stick figures use world coordinates, editable names/colors and local persi
  assert.match(html, /id="tokens" disabled aria-pressed="false"/);
  assert.match(html, /function createToken/);
  assert.match(html, /function handleTokenTap/);
- assert.match(html, /selectedToken\.group\.position\.copy\(hit\.point\)/);
+ assert.match(html, /dragToken\.token\.group\.position\.copy\(hit\.point\)/);
  assert.match(html, /localStorage\.setItem\(TOKEN_KEY/);
  assert.match(html, /restoreTokens\(\)/);
  assert.match(html, /controls\.enabled=false/);
+});
+
+test('restored figures can be dragged with the panel closed and show live movement', () => {
+ assert.match(html, /if\(measuring\|\|placingToken\|\|event\.button!==0\|\|activePointers\.size\|\|dragToken\)return/);
+ assert.match(html, /dragToken\.origin\.distanceTo\(t\.group\.position\)/);
+ assert.match(html, /id="token-movement" hidden/);
+ assert.match(html, /showMovement\(\)/);
+ assert.match(html, /hideMovement\(\)/);
 });
