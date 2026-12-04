@@ -1,6 +1,6 @@
 # Nave 3D — grande nave a vela
 
-Visualizzatore web con **un modello 3D realistico e strutturalmente più grande**, al posto del precedente piccolo galeone. L'interfaccia resta volutamente minimale, con camera orbitale/zoom, doppio tap/clic per studiare un dettaglio, panoramica, reset e righello 3D.
+Visualizzatore web con **un modello 3D realistico e strutturalmente più grande**, al posto del precedente piccolo galeone. L'interfaccia resta volutamente minimale, con camera orbitale/zoom, doppio tap/clic per studiare un dettaglio, panoramica, reset, righello 3D e pedine.
 
 ## Il modello nuovo
 
@@ -35,6 +35,12 @@ Il modello precedente non viene più utilizzato. Se l'importazione fallisce, il 
 ## Misurare distanze per D&D
 
 Premi il pulsante righello (o **M**) e seleziona due punti sulla superficie della nave. Il segmento mostra la distanza 3D in linea retta, in metri e quadretti da 1,5 m. Non è un percorso lungo il ponte. Il terzo clic inizia una nuova misura; premi nuovamente il righello o **Esc** per uscire. Rotazione, zoom e pan rimangono disponibili anche durante la misurazione.
+
+## Pedine 3D
+
+Apri il pulsante con l'omino (o **P**). Imposta nome (facoltativo) e colore, premi **+ Aggiungi** e tocca un punto della nave. Seleziona un omino per rinominarlo, cambiarne il colore, trascinarlo o eliminarlo. La telecamera si muove normalmente trascinando uno spazio libero. Le pedine restano nella scena anche con il pannello chiuso; **Esc** chiude il pannello. Righello e modifica delle pedine sono modalità separate.
+
+Le posizioni sono coordinate 3D sulla superficie visibile: non è implementato un controllo delle aree calpestabili. Le pedine vengono salvate in localStorage sul browser/dispositivo corrente, senza sincronizzazione o account.
 
 ## Avvio e pubblicazione
 
