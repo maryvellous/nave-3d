@@ -44,3 +44,13 @@ test('ruler uses world-space surface hits and a 1.5 metre D&D square', () => {
  assert.match(html, /activePointers\.size===1/);
  assert.match(html, /measureButton\.disabled=false/);
 });
+
+test('stick figures use world coordinates, editable names/colors and local persistence', () => {
+ assert.match(html, /id="tokens" disabled aria-pressed="false"/);
+ assert.match(html, /function createToken/);
+ assert.match(html, /function handleTokenTap/);
+ assert.match(html, /selectedToken\.group\.position\.copy\(hit\.point\)/);
+ assert.match(html, /localStorage\.setItem\(TOKEN_KEY/);
+ assert.match(html, /restoreTokens\(\)/);
+ assert.match(html, /controls\.enabled=false/);
+});
