@@ -122,6 +122,63 @@ try{
  await page.setViewportSize({width:390,height:844});
  await pause(700);
  await page.screenshot({path:'artifacts/mobile.png',animations:'disabled'});
+ // Tablet: use genuine touchscreen taps and a touch drag. Instrument projection
+ // only in the test response to locate the figure, never in the published viewer.
+ const tablet=await browser.newPage({viewport:{width:1024,height:768},deviceScaleFactor:1,hasTouch:true,isMobile:true});
+ tablet.on('pageerror',e=>errors.push(e.message));
+ await tablet.route('http://127.0.0.1:8877/',async route=>{
+  const response=await route.fetch();
+  const body=(await response.text()).replace('function render(){',`window.__testTokenPoint=()=>{const p=tokens[0].group.position.clone().add(new THREE.Vector3(0,.6,0)).project(camera);const r=renderer.domElement.getBoundingClientRect();return {x:r.left+(p.x+1)*r.width/2,y:r.top+(1-p.y)*r.height/2};};\nfunction render(){`);
+  await route.fulfill({response,body});
+ });
+ await tablet.goto('http://127.0.0.1:8877/',{waitUntil:'domcontentloaded'});
+ await tablet.evaluate(({key,position})=>localStorage.setItem(key,JSON.stringify([{name:'Volo',color:'#60a5fa',position}])),{key:tokenKey,position:initial.position});
+ await tablet.reload({waitUntil:'domcontentloaded'});
+ await tablet.locator('#status').waitFor({state:'detached',timeout:120000});
+ const tabletStored=()=>tablet.evaluate(key=>JSON.parse(localStorage.getItem(key)||'[]'),tokenKey);
+ const tokenPoint=()=>tablet.evaluate(()=>window.__testTokenPoint());
+ let p=await tokenPoint();
+ await tablet.touchscreen.tap(p.x,p.y);
+ await tablet.locator('#altitude-up').tap();
+ let flying=(await tabletStored())[0];
+ assert.equal(flying.altitude,1.5);
+ assert.ok(Math.abs(flying.position[1]-initial.position[1]-1.5)<1e-8);
+ await tablet.locator('#altitude-input').fill('4.25');
+ await tablet.locator('#altitude-form button').tap();
+ flying=(await tabletStored())[0];
+ assert.equal(flying.altitude,4.25);
+ assert.ok(Math.abs(flying.position[1]-initial.position[1]-4.25)<1e-8);
+ await tablet.locator('#altitude-down').tap();
+ assert.equal((await tabletStored())[0].altitude,2.75);
+ await tablet.reload({waitUntil:'domcontentloaded'});
+ await tablet.locator('#status').waitFor({state:'detached',timeout:120000});
+ const startFlight=(await tabletStored())[0];
+ assert.equal(startFlight.altitude,2.75);
+ p=await tokenPoint();
+ const cdp=await tablet.context().newCDPSession(tablet);
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:p.x,y:p.y}]});
+ for(let i=1;i<=5;i++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:p.x+8*i,y:p.y}]});
+ await tablet.locator('#token-movement').waitFor({state:'visible'});
+ const flightDistance=readMetres(await tablet.locator('#token-metres').textContent());
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ const movedFlight=(await tabletStored())[0];
+ assert.equal(movedFlight.altitude,2.75);
+ assert.ok(Math.abs(movedFlight.position[1]-startFlight.position[1])<1e-8,'air drag preserves vertical coordinate');
+ assert.ok(Math.abs(flightDistance-Math.hypot(...movedFlight.position.map((v,i)=>v-startFlight.position[i])))<.006);
+ assert.ok(flightDistance>0);
+ await tablet.screenshot({path:'artifacts/tablet-flight.png',animations:'disabled'});
+ // Return to the original known deck position to verify a genuine landing.
+ await tablet.evaluate(({key,position})=>localStorage.setItem(key,JSON.stringify([{name:'Volo',color:'#60a5fa',position:[position[0],position[1]+2.75,position[2]],altitude:2.75}])),{key:tokenKey,position:initial.position});
+ await tablet.reload({waitUntil:'domcontentloaded'});
+ await tablet.locator('#status').waitFor({state:'detached',timeout:120000});
+ p=await tokenPoint();
+ await tablet.touchscreen.tap(p.x,p.y);
+ await tablet.locator('#altitude-land').tap();
+ const landed=(await tabletStored())[0];
+ assert.equal(landed.altitude,0);
+ assert.ok(Math.abs(landed.position[0]-initial.position[0])<1e-8&&Math.abs(landed.position[2]-initial.position[2])<1e-8);
+ assert.ok(landed.position[1]<=initial.position[1]+2.76);
+ await tablet.close();
  assert.deepEqual(errors,[],'browser JavaScript errors');
  console.log('Galleon loaded; desktop and mobile screenshots saved');
 }finally{
