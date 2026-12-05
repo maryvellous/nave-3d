@@ -78,10 +78,25 @@ try{
  assert.ok(parseFloat((await page.locator('#token-metres').textContent()).replace(',','.'))>0);
  await page.mouse.up();
  assert.notDeepEqual((await stored())[0].position,restored,'restored figure moves with panel closed');
+ // A restored figure remains selected when the panel is opened/closed.
+ await page.locator('#token-quick-delete').waitFor({state:'visible'});
+ assert.equal(await page.locator('#token-quick-delete span').textContent(),'Elimina Malindra');
  await page.locator('#tokens').click();
  assert.equal(await page.locator('#token-count').textContent(),'1');
+ assert.equal(await page.locator('#token-delete').isEnabled(),true);
+ await page.locator('#tokens').click();
+ await page.locator('#token-quick-delete').click();
+ assert.deepEqual(await stored(),[]);
+ assert.equal(await page.locator('#token-quick-delete').isVisible(),false);
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.locator('#status').waitFor({state:'detached',timeout:120000});
+ assert.deepEqual(await stored(),[],'deleted figure stays deleted after reload');
+ await page.locator('#tokens').click();
+ assert.equal(await page.locator('#token-count').textContent(),'0');
+ await page.locator('#token-add').click();
  await page.mouse.click(...back);
- await page.locator('#token-delete').click({timeout:5000});
+ assert.equal(await page.locator('#token-count').textContent(),'1');
+ await page.locator('#token-delete').click();
  assert.deepEqual(await stored(),[]);
  await page.keyboard.press('Escape');
  mkdirSync('artifacts',{recursive:true});
