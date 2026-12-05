@@ -10,7 +10,7 @@ Documentazione riferita al codice `fd8f1c02cccb3faba983b92007304f229e8096bb`.
 | [CI volo e tablet](https://github.com/maryvellous/nave-3d/actions/runs/47468205309) | Successo |
 | [CI successiva, solo documentazione](https://github.com/maryvellous/nave-3d/actions/runs/47468237332) | Fallita per timeout di reload (30 s); timeout esteso nella revisione successiva |
 | [CI snap a 1,5 m](https://github.com/maryvellous/nave-3d/actions/runs/47469047386) | Successo: 9 test statici, test browser completato |
-| [CI dislivello](https://github.com/maryvellous/nave-3d/actions/runs/47469608814) | Test statici e numerici superati; esito del test browser da confermare |
+| [CI dislivello](https://github.com/maryvellous/nave-3d/actions/runs/47469608814) | Successo: test statici, numerici e browser completati |
 | [Deploy dislivello](https://github.com/maryvellous/nave-3d/actions/runs/47469607183) | Successo |
 
 I risultati si riferiscono ai singoli commit, non costituiscono garanzia per modifiche successive. Il deploy Pages è indipendente dal workflow Verify: un sito pubblicato non equivale automaticamente a una CI verde.
