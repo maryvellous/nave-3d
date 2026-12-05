@@ -42,7 +42,7 @@ test('ruler uses world-space surface hits and a 1.5 metre D&D square', () => {
  assert.match(html, /distanceMetres\(measurePoints\[0\],measurePoints\[1\]\)/);
  assert.match(html, /metres\/DND_SQUARE_METRES/);
  assert.match(html, /activePointers\.size===1/);
- assert.match(html, /measureButton\.disabled=false/);
+ assert.match(html, /measureButton\.disabled=!metricReady/);
 });
 
 test('stick figures use world coordinates, editable names/colors and local persistence', () => {
@@ -94,6 +94,8 @@ test('bundled GLB is already at metric scale and preserves the documented ship d
 
 test('metric picking and compact figures share one world-space coordinate system', () => {
  assert.match(html, /const DND_SQUARE_METRES=1\.5/);
+ assert.match(html, /metricReady=Math\.abs\(size\.x-9\.52657\)<\.05/);
+ assert.match(html, /setFromObject\(ship,true\)/);
  assert.match(html, /function distanceMetres\(a,b\)\{return a\.distanceTo\(b\);\}/);
  assert.match(html, /getNormalMatrix\(object\.matrixWorld\)/);
  assert.match(html, /surfaceNormal\.y>=\.65/);
