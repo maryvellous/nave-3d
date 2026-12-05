@@ -62,3 +62,32 @@ test('restored figures can be dragged with the panel closed and show live moveme
  assert.match(html, /showMovement\(\)/);
  assert.match(html, /hideMovement\(\)/);
 });
+
+test('bundled GLB is already at metric scale and preserves the documented ship dimensions', () => {
+ const glb=readFileSync(new URL('../models/pinnace.glb',import.meta.url));
+ assert.equal(glb.toString('ascii',0,4),'glTF');
+ assert.equal(glb.readUInt32LE(4),2);
+ assert.equal(glb.toString('ascii',16,20),'JSON');
+ const json=JSON.parse(glb.toString('utf8',20,20+glb.readUInt32LE(12)));
+ const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+ const roots=json.scenes[json.scene??0].nodes;
+ assert.equal(roots.length,7);
+ for(const id of roots){
+  const node=json.nodes[id];
+  // This asset is exported directly in glTF world coordinates; fail if that changes.
+  assert.ok(!node.matrix&&!node.translation&&!node.rotation&&!node.scale&&!node.children,'asset transform changed; re-audit metric bounds');
+  for(const primitive of json.meshes[node.mesh].primitives){
+   const position=json.accessors[primitive.attributes.POSITION];
+   assert.ok(position.min&&position.max);
+   for(let axis=0;axis<3;axis++){
+    min[axis]=Math.min(min[axis],position.min[axis]);
+    max[axis]=Math.max(max[axis],position.max[axis]);
+   }
+  }
+ }
+ const size=max.map((v,i)=>v-min[i]);
+ assert.ok(Math.abs(size[0]-9.52657)<0.02,'unexpected width in metres');
+ assert.ok(Math.abs(size[1]-32.57507)<0.02,'unexpected height in metres');
+ assert.ok(Math.abs(size[2]-39.78897)<0.02,'unexpected length in metres');
+ console.log('Verified GLB dimensions (width, height, length in metres):',size);
+});
