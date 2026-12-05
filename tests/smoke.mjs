@@ -34,7 +34,13 @@ try{
   }
   if((await value.textContent()).includes('quadretti'))break;
  }
- assert.match(await value.textContent(),/\d+(?:,\d+)? m · \d+(?:,\d+)? quadretti/);
+ const rulerText=await value.textContent();
+ assert.match(rulerText,/\d+,\d{2} m · \d+,\d{2} quadretti/);
+ const readMetres=text=>parseFloat(text.replace(',','.'));
+ const rulerMetres=readMetres(rulerText);
+ assert.ok(rulerMetres>0);
+ const squares=readMetres(rulerText.split(' · ')[1]);
+ assert.ok(Math.abs(squares-rulerMetres/1.5)<=.012,'correct D&D conversion');
  await page.keyboard.press('Escape');
  assert.equal(await ruler.getAttribute('aria-pressed'),'false');
  assert.equal(await page.locator('#measure-panel').isVisible(),false);
@@ -52,18 +58,27 @@ try{
  const initial=(await stored())[0];
  assert.equal(initial.name,'Audrakin');
  assert.equal(initial.color,'#e05252');
+ assert.equal(await page.locator('#token-panel').isVisible(),false,'creation auto-closes panel');
+ await page.locator('#tokens').click();
  await page.locator('#token-name').fill('Malindra');
  assert.equal((await stored())[0].name,'Malindra');
+ await page.locator('#token-close').click();
+ assert.equal(await page.locator('#token-panel').isVisible(),false,'explicit close button works');
  await page.mouse.move(...at(hits[0]));
  await page.mouse.down();
  const destination=at(hits[1]);
  await page.mouse.move(destination[0],destination[1],{steps:8});
  await page.locator('#token-movement').waitFor({state:'visible'});
  assert.match(await page.locator('#token-metres').textContent(),/\d+(?:,\d+)? m/);
- assert.ok(parseFloat((await page.locator('#token-metres').textContent()).replace(',','.'))>0,'nonzero live distance');
+ const liveMetres=readMetres(await page.locator('#token-metres').textContent());
+ assert.ok(liveMetres>0,'nonzero live distance');
  await page.mouse.up();
  assert.equal(await page.locator('#token-movement').isVisible(),false);
- assert.notDeepEqual((await stored())[0].position,initial.position,'figure dragged to new world position');
+ const end=(await stored())[0].position;
+ assert.notDeepEqual(end,initial.position,'figure dragged to new world position');
+ const expected=Math.hypot(...end.map((v,i)=>v-initial.position[i]));
+ assert.ok(Math.abs(liveMetres-expected)<=.006,'movement matches independent world-space Euclidean distance');
+ assert.ok(Math.abs(liveMetres-rulerMetres)<=.06,'ruler and drag agree between the same points');
  await page.reload({waitUntil:'domcontentloaded'});
  await page.locator('#status').waitFor({state:'detached',timeout:120000});
  // Regression: move a restored figure immediately, without reopening the panel.
@@ -96,6 +111,8 @@ try{
  await page.locator('#token-add').click();
  await page.mouse.click(...back);
  assert.equal(await page.locator('#token-count').textContent(),'1');
+ assert.equal(await page.locator('#token-panel').isVisible(),false);
+ await page.locator('#tokens').click();
  await page.locator('#token-delete').click();
  assert.deepEqual(await stored(),[]);
  await page.keyboard.press('Escape');
