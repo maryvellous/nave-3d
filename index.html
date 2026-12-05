@@ -138,6 +138,7 @@ let homePosition=new THREE.Vector3(22,14,24);
 let homeTarget=new THREE.Vector3();
 let homeDistance=40;
 let ship=null;
+let metricReady=false;
 let hasUserMovedCamera=false;
 const raycaster=new THREE.Raycaster();
 const pointer=new THREE.Vector2();
@@ -195,12 +196,17 @@ async function loadGalleon(){
 let cachedBox=null;
 function fitCamera(){
  if(!ship)return;
- const box=new THREE.Box3().setFromObject(ship);
+ const box=new THREE.Box3().setFromObject(ship,true);
  if(box.isEmpty())throw new Error('Modello 3D vuoto');
  const center=box.getCenter(new THREE.Vector3());
  ship.position.sub(center);
  ship.updateMatrixWorld(true);
- cachedBox=new THREE.Box3().setFromObject(ship);
+ cachedBox=new THREE.Box3().setFromObject(ship,true);
+ const size=cachedBox.getSize(new THREE.Vector3());
+ // Reject an unexpected replacement/export instead of reporting false metres.
+ metricReady=Math.abs(size.x-9.52657)<.05&&Math.abs(size.y-32.57507)<.05&&Math.abs(size.z-39.78897)<.05;
+ viewport.dataset.metricScale=metricReady?'verified':'unverified';
+ console.info('Loaded world-space ship dimensions (m)',size.toArray(),'metric scale verified:',metricReady);
  recalculateHome(true);
 }
 function recalculateHome(recenter){
@@ -326,6 +332,7 @@ function clearMeasurement(){
  measureHint.textContent='Tocca due punti sul ponte o due pedine.';
 }
 function setMeasuring(active){
+ if(active&&!metricReady)return;
  if(active&&tokenMode)setTokenMode(false);
  measuring=active;
  tapTime=0;
@@ -445,8 +452,8 @@ function tokenHit(event){
  raycaster.setFromCamera(pointer,camera);
  const hits=raycaster.intersectObjects(tokens.flatMap(t=>t.label?[t.pick,t.label]:[t.pick]),false);
  if(!hits.length)return null;
- const surface=raycaster.intersectObject(ship,true)[0];
- if(surface&&surface.distance<hits[0].distance-.12)return null;
+ const surface=deckHit(event);
+ if(surface&&surface.distance<hits[0].distance-.05)return null;
  return hits[0].object.userData.token;
 }
 function makeLimb(group,material,a,b){
@@ -543,6 +550,7 @@ function finishTokenDrag(){
  persistTokens();
 }
 function setTokenMode(active){
+ if(active&&!metricReady)return;
  if(active&&measuring)setMeasuring(false);
  finishTokenDrag();
  tokenMode=active;placingToken=false;tapTime=0;
@@ -649,9 +657,17 @@ try{
  });
  scene.add(ship);
  fitCamera();
- measureButton.disabled=false;
- tokenButton.disabled=false;
- restoreTokens();
+ measureButton.disabled=!metricReady;
+ tokenButton.disabled=!metricReady;
+ if(metricReady){
+  restoreTokens();
+ }else{
+  const warning=document.createElement('p');
+  warning.id='scale-warning';warning.setAttribute('role','alert');
+  warning.textContent='Scala del modello non verificata: righello e pedine disattivati.';
+  Object.assign(warning.style,{position:'absolute',top:'12px',left:'12px',right:'12px',zIndex:'2',margin:'0',padding:'8px',background:'#44282d',color:'#ffdddd',borderRadius:'8px',textAlign:'center',fontSize:'13px'});
+  document.querySelector('main').append(warning);
+ }
  status.classList.add('dismissed');
  setTimeout(()=>status.remove(),360);
 }catch(error){
