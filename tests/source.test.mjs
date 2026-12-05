@@ -39,8 +39,8 @@ test('inline ES module has valid JavaScript syntax', () => {
 test('ruler uses world-space surface hits and a 1.5 metre D&D square', () => {
  assert.match(html, /id="measure" disabled aria-pressed="false"/);
  assert.match(html, /function addMeasurePoint/);
- assert.match(html, /measurePoints\[0\]\.distanceTo\(measurePoints\[1\]\)/);
- assert.match(html, /metres\/1\.5/);
+ assert.match(html, /distanceMetres\(measurePoints\[0\],measurePoints\[1\]\)/);
+ assert.match(html, /metres\/DND_SQUARE_METRES/);
  assert.match(html, /activePointers\.size===1/);
  assert.match(html, /measureButton\.disabled=false/);
 });
@@ -57,7 +57,7 @@ test('stick figures use world coordinates, editable names/colors and local persi
 
 test('restored figures can be dragged with the panel closed and show live movement', () => {
  assert.match(html, /if\(measuring\|\|placingToken\|\|event\.button!==0\|\|activePointers\.size\|\|dragToken\)return/);
- assert.match(html, /dragToken\.origin\.distanceTo\(t\.group\.position\)/);
+ assert.match(html, /distanceMetres\(dragToken\.origin,t\.group\.position\)/);
  assert.match(html, /id="token-movement" hidden/);
  assert.match(html, /showMovement\(\)/);
  assert.match(html, /hideMovement\(\)/);
@@ -90,4 +90,16 @@ test('bundled GLB is already at metric scale and preserves the documented ship d
  assert.ok(Math.abs(size[1]-32.57507)<0.02,'unexpected height in metres');
  assert.ok(Math.abs(size[2]-39.78897)<0.02,'unexpected length in metres');
  console.log('Verified GLB dimensions (width, height, length in metres):',size);
+});
+
+test('metric picking and compact figures share one world-space coordinate system', () => {
+ assert.match(html, /const DND_SQUARE_METRES=1\.5/);
+ assert.match(html, /function distanceMetres\(a,b\)\{return a\.distanceTo\(b\);\}/);
+ assert.match(html, /getNormalMatrix\(object\.matrixWorld\)/);
+ assert.match(html, /surfaceNormal\.y>=\.65/);
+ assert.match(html, /const TOKEN_BODY_SCALE=\.75/);
+ assert.match(html, /body\.scale\.setScalar\(TOKEN_BODY_SCALE\)/);
+ assert.match(html, /shipHit\(event,dragToken\.offsetX,dragToken\.offsetY\)/);
+ assert.match(html, /id="token-close"/);
+ assert.match(html, /persistTokens\(\);setTokenMode\(false\)/);
 });
