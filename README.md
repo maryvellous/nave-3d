@@ -1,8 +1,18 @@
-# Nave 3D — grande nave a vela
+# Nave 3D — battlemap navale per D&D
 
 Visualizzatore web con **un modello 3D realistico e strutturalmente più grande**, al posto del precedente piccolo galeone. L'interfaccia resta volutamente minimale, con camera orbitale/zoom, doppio tap/clic per studiare un dettaglio, panoramica, reset, righello 3D e pedine.
 
-## Il modello nuovo
+**[Apri la battlemap](https://maryvellous.github.io/nave-3d/)**
+
+Strumento preparato per lo scontro navale conclusivo di *La vendetta di Audrakin*: il master può predisporre l'equipaggio, posizionare e muovere i personaggi e misurare distanze senza gestire un VTT completo. L'interfaccia è pensata anche per tablet.
+
+### Documentazione
+
+- [Changelog](CHANGELOG.md): cronologia delle funzionalità e delle correzioni.
+- [Architettura e scelte tecniche](docs/ARCHITECTURE.md): scala, coordinate, input, movimento, quota, persistenza.
+- [Collaudo e rilascio](docs/VERIFICATION.md): evidenze CI, regressioni, checklist manuale e limiti.
+
+## Il modello
 
 **Ship Pinnace (Poly Haven)**, un'imbarcazione storica di circa **39,789 m di lunghezza e 9,527 m di larghezza (32,575 m di altezza, ingombro complessivo del GLB verificato)**, con tre alberi, coperta lunga e dettagli modellati a scala realistica. La differenza è strutturale: non si aumenta semplicemente lo zoom e non si deforma l'asset precedente. La geometria, i ponti, il sartiame e i materiali appartengono tutti al nuovo modello.
 
@@ -38,7 +48,7 @@ Premi il pulsante righello (o **M**) e seleziona due punti sul ponte oppure due 
 
 ## Pedine 3D
 
-Apri il pulsante con l'omino (o **P**). Imposta nome (facoltativo) e colore, premi **+ Aggiungi** e tocca un punto della nave. Seleziona un omino per rinominarlo, cambiarne il colore, trascinarlo o eliminarlo. La telecamera si muove normalmente trascinando uno spazio libero. Le pedine restano nella scena e si possono trascinare direttamente anche con il pannello chiuso e dopo il ricaricamento; Il pulsante ×, il pulsante dell'omino o **Esc** chiudono il pannello; anche il posizionamento di una nuova pedina lo richiude. Durante il trascinamento un segmento e un indicatore mostrano la distanza 3D in linea retta dal punto di partenza, in metri e quadretti da 1,5 m. L'indicatore mostra separatamente distanza totale 3D, componente orizzontale e dislivello con segno; anche i comandi di quota e l'atterraggio mostrano la distanza effettiva dell'ultimo movimento. Non è un contatore cumulativo del turno. Il movimento si aggancia a multipli di 1,5 m in qualsiasi direzione, sia sul ponte sia in aria; sul ponte il punto viene riproiettato sulla superficie e accettato solo entro 3 mm dalla distanza richiesta. Vicino ai bordi si prova un passo più corto o si resta al punto iniziale. Il righello, il posizionamento iniziale e l'inserimento manuale della quota restano liberi. Il righello, quando attivo, ha priorità sul trascinamento delle pedine. Per eliminare una pedina toccala e premi Elimina (anche a pannello chiuso), oppure premi Canc sulla tastiera fuori dai campi di testo. L'eliminazione viene salvata subito e la pedina non ricompare al ricaricamento. Righello e modifica delle pedine sono modalità separate.
+Apri il pulsante con l'omino (o **P**). Imposta nome (facoltativo) e colore, premi **+ Aggiungi** e tocca un punto della nave. Seleziona un omino per rinominarlo, cambiarne il colore, trascinarlo o eliminarlo. La telecamera si muove normalmente trascinando uno spazio libero. Le pedine restano nella scena e si possono trascinare direttamente anche con il pannello chiuso e dopo il ricaricamento. Il pulsante ×, il pulsante dell'omino o **Esc** chiudono il pannello; anche il posizionamento di una nuova pedina lo richiude. Durante il trascinamento un segmento e un indicatore mostrano la distanza 3D in linea retta dal punto di partenza, in metri e quadretti da 1,5 m. L'indicatore mostra separatamente distanza totale 3D, componente orizzontale e dislivello con segno; anche i comandi di quota e l'atterraggio mostrano la distanza effettiva dell'ultimo movimento. Durante il drag l'indicatore resta visibile fino al rilascio; per salita, discesa e atterraggio resta visibile per circa 3,2 secondi. Non è un contatore cumulativo del turno. Il movimento si aggancia a multipli di 1,5 m in qualsiasi direzione, sia sul ponte sia in aria; sul ponte il punto viene riproiettato sulla superficie e accettato solo entro 3 mm dalla distanza richiesta. Vicino ai bordi si prova un passo più corto o si resta al punto iniziale. Il righello, il posizionamento iniziale e l'inserimento manuale della quota restano liberi. Il righello, quando attivo, ha priorità sul trascinamento delle pedine. Per eliminare una pedina toccala e premi Elimina (anche a pannello chiuso), oppure premi Canc sulla tastiera fuori dai campi di testo. L'eliminazione viene salvata subito e la pedina non ricompare al ricaricamento. Righello e modifica delle pedine sono modalità separate.
 
 Le pedine sono alte circa 1,26 m in scala (rappresentazione stilizzata, ridotta del 25%) e la base misura 0,675 m di diametro. Le posizioni sono coordinate 3D delle superfici rivolte verso l'alto, con esclusione di vele e sartiame identificabili dai nomi delle mesh/materiali. È un filtro geometrico, non una mappa delle aree calpestabili: possono restare selezionabili superfici orizzontali non percorribili. Durante il trascinamento viene mantenuto l'offset del punto di presa rispetto alla base, evitando salti all'avvio. Le coordinate salvate precedentemente non sono alterate. Le pedine vengono salvate in localStorage sul browser/dispositivo corrente, senza sincronizzazione o account.
 
@@ -61,5 +71,5 @@ URL: https://maryvellous.github.io/nave-3d/
 ## Verifiche
 
 - `node --test tests/source.test.mjs`: codice, strutture essenziali, sintassi JavaScript.
-- `.github/workflows/verify.yml`: smoke test con Chromium, cattura screenshot desktop e mobile e fallisce se il modello non viene caricato.
+- `.github/workflows/verify.yml`: smoke test con Chromium, cattura screenshot desktop, mobile e tablet in volo e fallisce se il modello non viene caricato.
 - I test automatici non garantiscono da soli la qualità visiva: controllare anche nel browser reale, soprattutto su telefono.
