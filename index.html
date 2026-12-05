@@ -466,7 +466,7 @@ function showMovement(){
  const t=dragToken.token;
  const metres=distanceMetres(dragToken.origin,t.group.position);
  movementMetres.textContent=metricText(metres)+' m';
- movementSquares.textContent=' · '+metricText(metres/DND_SQUARE_METRES)+' quadretti';
+ movementSquares.textContent=' · '+Math.round(metres/DND_SQUARE_METRES)+' quadretti';
  const a=dragToken.origin,b=t.group.position;
  const p=movementLineGeometry.attributes.position;
  p.setXYZ(0,a.x,a.y+.035,a.z);p.setXYZ(1,b.x,b.y+.035,b.z);p.needsUpdate=true;
@@ -617,6 +617,46 @@ function airHit(event,drag){
  const point=flightRay.ray.intersectPlane(flightPlane,new THREE.Vector3());
  return point&&point.distanceTo(drag.origin)<300?point:null;
 }
+// Radial snap: free direction, exact multiples of 1.5 m from the drag origin.
+const snapRay=new THREE.Raycaster();
+const SNAP_TOLERANCE=.003;
+function snapFlight(origin,target){
+ const delta=target.clone().sub(origin);delta.y=0;
+ const length=delta.length();
+ const steps=Math.round(length/DND_SQUARE_METRES);
+ return steps===0||length<1e-8?origin.clone():origin.clone().addScaledVector(delta,steps*DND_SQUARE_METRES/length);
+}
+function surfaceAt(x,z,preferredY){
+ snapRay.set(new THREE.Vector3(x,preferredY+1.25,z),downDirection);
+ snapRay.far=2.5;
+ const hits=snapRay.intersectObject(ship,true).filter(isDeckSurface);
+ return hits.reduce((best,hit)=>!best||Math.abs(hit.point.y-preferredY)<Math.abs(best.point.y-preferredY)?hit:best,null)?.point||null;
+}
+function snapDeck(origin,target){
+ const delta=target.clone().sub(origin);
+ const raw=delta.length(),horizontal=Math.hypot(delta.x,delta.z);
+ const steps=Math.round(raw/DND_SQUARE_METRES);
+ if(!steps)return origin.clone();
+ if(horizontal<1e-8)return null;
+ const ux=delta.x/horizontal,uz=delta.z/horizontal;
+ // Reproject to deck and solve actual 3D distance; try shorter steps at edges.
+ for(let n=steps;n>0;n--){
+  const distance=n*DND_SQUARE_METRES;
+  let radius=horizontal*distance/raw;
+  for(let i=0;i<8;i++){
+   const preferredY=origin.y+delta.y*Math.min(1,radius/horizontal);
+   const p=surfaceAt(origin.x+ux*radius,origin.z+uz*radius,preferredY);
+   if(!p)break;
+   const error=distanceMetres(origin,p)-distance;
+   if(Math.abs(error)<=SNAP_TOLERANCE)return p;
+   const dy=p.y-origin.y;
+   if(Math.abs(dy)>=distance)break;
+   radius=Math.sqrt(distance*distance-dy*dy);
+  }
+  if(steps-n>=2)break;
+ }
+ return origin.clone();
+}
 function updateTokenPanel(){
  updateAltitudePanel();
  tokenPanel.hidden=!tokenMode;
@@ -628,7 +668,7 @@ function updateTokenPanel(){
  tokenQuickDelete.hidden=tokenMode||measuring||placingToken||!!dragToken||!selectedToken;
  if(selectedToken)tokenQuickDelete.querySelector('span').textContent=selectedToken.name?'Elimina '+selectedToken.name:'Elimina pedina';
  if(selectedToken)selectionRing.position.copy(selectedToken.group.position).add(new THREE.Vector3(0,.055,0));
- tokenHint.textContent=placingToken?'Tocca un punto sul ponte.':selectedToken?'Trascina per spostare o premi Elimina.':'Aggiungi o seleziona una pedina. Puoi trascinarle anche a pannello chiuso.';
+ tokenHint.textContent=placingToken?'Tocca un punto sul ponte.':selectedToken?'Trascina a scatti di 1,5 m o premi Elimina.':'Aggiungi o seleziona una pedina. Puoi trascinarle anche a pannello chiuso.';
 }
 function selectToken(t){
  selectedToken=t;
@@ -713,10 +753,10 @@ renderer.domElement.addEventListener('pointermove',event=>{
  dragToken.moved=true;
  if(dragToken.token.altitude>0){
   const point=airHit(event,dragToken);
-  if(point){dragToken.token.group.position.copy(point);updateTokenPanel();showMovement();}
+  if(point){dragToken.token.group.position.copy(snapFlight(dragToken.origin,point));updateTokenPanel();showMovement();}
  }else{
   const hit=shipHit(event,dragToken.offsetX,dragToken.offsetY);
-  if(hit){dragToken.token.group.position.copy(hit.point);updateTokenPanel();showMovement();}
+  if(hit){const snapped=snapDeck(dragToken.origin,hit.point);if(snapped){dragToken.token.group.position.copy(snapped);updateTokenPanel();showMovement();}}
  }
 },true);
 for(const type of ['pointerup','pointercancel','lostpointercapture']){

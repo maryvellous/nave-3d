@@ -49,7 +49,7 @@ test('stick figures use world coordinates, editable names/colors and local persi
  assert.match(html, /id="tokens" disabled aria-pressed="false"/);
  assert.match(html, /function createToken/);
  assert.match(html, /function handleTokenTap/);
- assert.match(html, /dragToken\.token\.group\.position\.copy\(hit\.point\)/);
+ assert.match(html, /dragToken\.token\.group\.position\.copy\(snapped\)/);
  assert.match(html, /localStorage\.setItem\(TOKEN_KEY/);
  assert.match(html, /restoreTokens\(\)/);
  assert.match(html, /controls\.enabled=false/);
@@ -115,4 +115,13 @@ test('flight uses exact metric altitude, persistent positions and horizontal wor
  assert.match(html, /flightPlane\.constant=-drag\.origin\.y/);
  assert.match(html, /altitude:t\.altitude/);
  assert.match(html, /landingRay\.intersectObject\(ship,true\)\.find\(isDeckSurface\)/);
+});
+
+test('movement snaps actual 3D positions, not just displayed values', () => {
+ assert.match(html, /function snapFlight\(origin,target\)/);
+ assert.match(html, /function snapDeck\(origin,target\)/);
+ assert.match(html, /Math\.round\(raw\/DND_SQUARE_METRES\)/);
+ assert.match(html, /Math\.abs\(error\)<=SNAP_TOLERANCE/);
+ assert.match(html, /copy\(snapFlight\(dragToken\.origin,point\)\)/);
+ assert.match(html, /const SNAP_TOLERANCE=\.003/);
 });

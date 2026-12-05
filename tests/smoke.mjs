@@ -10,8 +10,15 @@ try{
  await pause(1400);
  browser=await chromium.launch({headless:true,args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-gpu-sandbox']});
  const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1});
+ page.setDefaultNavigationTimeout(120000);
  const errors=[];
  page.on('pageerror',e=>errors.push(e.message));
+ // Test-only projection of the current figure for post-snap pointer interactions.
+ await page.route('http://127.0.0.1:8877/',async route=>{
+  const response=await route.fetch({timeout:120000});
+  const body=(await response.text()).replace('function render(){',`window.__testTokenPoint=()=>{const p=tokens[0].group.position.clone().project(camera);const r=renderer.domElement.getBoundingClientRect();return {x:r.left+(p.x+1)*r.width/2,y:r.top+(1-p.y)*r.height/2};};\nfunction render(){`);
+  await route.fulfill({response,body});
+ });
  const response=await page.goto('http://127.0.0.1:8877',{waitUntil:'domcontentloaded',timeout:45000});
  assert.equal(response?.status(),200);
  await page.locator('#viewport canvas').waitFor({timeout:30000});
@@ -79,21 +86,26 @@ try{
  assert.notDeepEqual(end,initial.position,'figure dragged to new world position');
  const expected=Math.hypot(...end.map((v,i)=>v-initial.position[i]));
  assert.ok(Math.abs(liveMetres-expected)<=.006,'movement matches independent world-space Euclidean distance');
- assert.ok(Math.abs(liveMetres-rulerMetres)<=.06,'ruler and drag agree between the same points');
+ assert.ok(Math.abs(expected-Math.round(expected/1.5)*1.5)<=.0031,'actual deck distance snaps to 1.5 m');
+ assert.ok(expected<=rulerMetres+.76,'snapped movement stays within the requested distance plus half a step');
  await page.reload({waitUntil:'domcontentloaded'});
  await page.locator('#status').waitFor({state:'detached',timeout:120000});
  // Regression: move a restored figure immediately, without reopening the panel.
  assert.equal(await page.locator('#token-panel').isVisible(),false);
  assert.equal((await stored())[0].name,'Malindra');
  const restored=(await stored())[0].position;
- await page.mouse.move(...destination);
+ const restoredPoint=await page.evaluate(()=>window.__testTokenPoint());
+ await page.mouse.move(restoredPoint.x,restoredPoint.y);
  await page.mouse.down();
  const back=at(hits[0]);
  await page.mouse.move(back[0],back[1],{steps:8});
  await page.locator('#token-movement').waitFor({state:'visible'});
  assert.ok(parseFloat((await page.locator('#token-metres').textContent()).replace(',','.'))>0);
  await page.mouse.up();
- assert.notDeepEqual((await stored())[0].position,restored,'restored figure moves with panel closed');
+ const backPosition=(await stored())[0].position;
+ assert.notDeepEqual(backPosition,restored,'restored figure moves with panel closed');
+ const returnDistance=Math.hypot(...backPosition.map((v,i)=>v-restored[i]));
+ assert.ok(Math.abs(returnDistance-Math.round(returnDistance/1.5)*1.5)<=.0031);
  // A restored figure remains selected when the panel is opened/closed.
  await page.locator('#token-quick-delete').waitFor({state:'visible'});
  assert.equal(await page.locator('#token-quick-delete span').textContent(),'Elimina Malindra');
@@ -125,9 +137,10 @@ try{
  // Tablet: use genuine touchscreen taps and a touch drag. Instrument projection
  // only in the test response to locate the figure, never in the published viewer.
  const tablet=await browser.newPage({viewport:{width:1024,height:768},deviceScaleFactor:1,hasTouch:true,isMobile:true});
+ tablet.setDefaultNavigationTimeout(120000);
  tablet.on('pageerror',e=>errors.push(e.message));
  await tablet.route('http://127.0.0.1:8877/',async route=>{
-  const response=await route.fetch();
+  const response=await route.fetch({timeout:120000});
   const body=(await response.text()).replace('function render(){',`window.__testTokenPoint=()=>{const p=tokens[0].group.position.clone().add(new THREE.Vector3(0,.6,0)).project(camera);const r=renderer.domElement.getBoundingClientRect();return {x:r.left+(p.x+1)*r.width/2,y:r.top+(1-p.y)*r.height/2};};\nfunction render(){`);
   await route.fulfill({response,body});
  });
@@ -166,6 +179,8 @@ try{
  assert.ok(Math.abs(movedFlight.position[1]-startFlight.position[1])<1e-8,'air drag preserves vertical coordinate');
  assert.ok(Math.abs(flightDistance-Math.hypot(...movedFlight.position.map((v,i)=>v-startFlight.position[i])))<.006);
  assert.ok(flightDistance>0);
+ const actualFlight=Math.hypot(...movedFlight.position.map((v,i)=>v-startFlight.position[i]));
+ assert.ok(Math.abs(actualFlight-Math.round(actualFlight/1.5)*1.5)<1e-7,'flight position snaps to 1.5 m');
  await tablet.screenshot({path:'artifacts/tablet-flight.png',animations:'disabled'});
  // Return to the original known deck position to verify a genuine landing.
  await tablet.evaluate(({key,position})=>localStorage.setItem(key,JSON.stringify([{name:'Volo',color:'#60a5fa',position:[position[0],position[1]+2.75,position[2]],altitude:2.75}])),{key:tokenKey,position:initial.position});
