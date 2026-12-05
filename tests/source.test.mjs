@@ -38,11 +38,11 @@ test('inline ES module has valid JavaScript syntax', () => {
 
 test('ruler uses world-space surface hits and a 1.5 metre D&D square', () => {
  assert.match(html, /id="measure" disabled aria-pressed="false"/);
- assert.match(html, /function addMeasurePoint/);
+ assert.match(html, /function measurementPoint/);
  assert.match(html, /distanceMetres\(measurePoints\[0\],measurePoints\[1\]\)/);
  assert.match(html, /metres\/DND_SQUARE_METRES/);
  assert.match(html, /activePointers\.size===1/);
- assert.match(html, /measureButton\.disabled=!metricReady/);
+ assert.match(html, /measureButton\.disabled=radiusButton\.disabled=!metricReady/);
 });
 
 test('stick figures use world coordinates, editable names/colors and local persistence', () => {
@@ -137,4 +137,22 @@ test('movement includes horizontal and signed vertical displacement in 3D', () =
  assert.deepEqual(components(origin,{x:0,y:0,z:0}),{horizontal:0,vertical:0,total:0});
  assert.deepEqual(components(origin,{x:3,y:12,z:4}),{horizontal:5,vertical:12,total:13});
  assert.match(html, /showMovementBetween\(origin,t\.group\.position,true\)/);
+});
+
+test('temporary ruler and spherical area share exact metric positions',()=>{
+ assert.match(html,/id="radius-tool"/);
+ assert.match(html,/measurePoints\[1\]=point;drawMeasurement\(\)/);
+ assert.match(html,/measuring=false;measureComplete=true/);
+ assert.match(html,/if\(measureComplete\)\{setMeasuring\(false\);return;\}/);
+ assert.match(html,/areaShell\.scale\.setScalar\(metres\)/);
+ assert.match(html,/distanceMetres\(a,t\.group\.position\)>metres/);
+});
+test('undo history tracks complete snapshots and invalidates redo',()=>{
+ assert.match(html,/id="undo" disabled/);
+ assert.match(html,/id="redo" disabled/);
+ const source=html.match(/function recordSnapshot\(snapshot\)\{[\s\S]*?\n\}/)[0];
+ const history=new Function('const HISTORY_LIMIT=100,undoStack=[],redoStack=["old"];let lastSnapshot="[]";'+source+';return {recordSnapshot,undoStack,redoStack,get:()=>lastSnapshot}')();
+ history.recordSnapshot('[]');assert.equal(history.undoStack.length,0);
+ history.recordSnapshot('[1]');history.recordSnapshot('[1]');history.recordSnapshot('[2]');
+ assert.deepEqual(history.undoStack,['[]','[1]']);assert.deepEqual(history.redoStack,[]);assert.equal(history.get(),'[2]');
 });

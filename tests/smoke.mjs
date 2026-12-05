@@ -49,6 +49,16 @@ try{
  assert.ok(rulerMetres>0);
  const squares=readMetres(rulerText.split(' · ')[1]);
  assert.ok(Math.abs(squares-rulerMetres/1.5)<=.012,'correct D&D conversion');
+ // Ruler is one-shot. Start again, anchor, then drag the endpoint.
+ await ruler.click();
+ await page.mouse.click(canvas.x+canvas.width*hits[0][0],canvas.y+canvas.height*hits[0][1]);
+ await page.mouse.move(canvas.x+canvas.width*hits[0][0],canvas.y+canvas.height*hits[0][1]);
+ await page.mouse.down();
+ await page.mouse.move(canvas.x+canvas.width*hits[1][0],canvas.y+canvas.height*hits[1][1],{steps:8});
+ assert.match(await value.textContent(),/quadretti/);
+ await page.mouse.up();
+ assert.equal(await ruler.getAttribute('aria-pressed'),'false');
+ assert.equal(await page.locator('#measure-panel').isVisible(),true);
  await page.keyboard.press('Escape');
  assert.equal(await ruler.getAttribute('aria-pressed'),'false');
  assert.equal(await page.locator('#measure-panel').isVisible(),false);
@@ -66,6 +76,23 @@ try{
  const initial=(await stored())[0];
  assert.equal(initial.name,'Audrakin');
  assert.equal(initial.color,'#e05252');
+ await page.locator('#undo').click();
+ assert.deepEqual(await stored(),[]);
+ await page.locator('#redo').click();
+ assert.deepEqual(await stored(),[initial]);
+ // Select the restored token before editing.
+ await page.mouse.click(...at(hits[0]));
+ await page.locator('#radius-tool').click();
+ await page.mouse.click(...at(hits[0]));
+ await page.mouse.move(...at(hits[0]));
+ await page.mouse.down();
+ await page.mouse.move(...at(hits[1]),{steps:8});
+ assert.match(await value.textContent(),/Raggio:/);
+ assert.match(await hint.textContent(),/1 pedina inclusa/);
+ await page.mouse.up();
+ assert.equal(await page.locator('#measure-panel').isVisible(),true);
+ await page.mouse.click(...at(hits[0]));
+ assert.equal(await page.locator('#measure-panel').isVisible(),false);
  assert.equal(await page.locator('#token-panel').isVisible(),false,'creation auto-closes panel');
  await page.locator('#tokens').click();
  await page.locator('#token-name').fill('Malindra');
@@ -86,6 +113,10 @@ try{
  await page.mouse.up();
  assert.equal(await page.locator('#token-movement').isVisible(),false);
  const end=(await stored())[0].position;
+ await page.locator('#undo').click();
+ assert.deepEqual((await stored())[0].position,initial.position);
+ await page.locator('#redo').click();
+ assert.deepEqual((await stored())[0].position,end);
  assert.notDeepEqual(end,initial.position,'figure dragged to new world position');
  const expected=Math.hypot(...end.map((v,i)=>v-initial.position[i]));
  assert.ok(Math.abs(liveMetres-expected)<=.006,'movement matches independent world-space Euclidean distance');

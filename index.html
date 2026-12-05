@@ -76,6 +76,14 @@ button:focus-visible,a:focus-visible{outline:2px solid #f6ddaa;outline-offset:3p
 #status-message{font-size:12px;letter-spacing:.055em;text-align:center;max-width:300px;line-height:1.7;padding:0 20px}
 #error-link{color:#eecfa0;font-size:12px;pointer-events:auto}
 @media(prefers-reduced-motion:reduce){.spinner{animation:none}*{transition:none!important}}
+#radius-tool{position:absolute;right:max(17px,env(safe-area-inset-right));bottom:calc(max(18px,env(safe-area-inset-bottom)) + 162px);z-index:2;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:1px solid #e9ddc767;background:#17242bbb;color:#f0e5d2;backdrop-filter:blur(8px)}
+#radius-tool:disabled,#history-tools button:disabled{opacity:.35;cursor:not-allowed}
+#radius-tool[aria-pressed="true"]{background:#e7cf99;color:#17242b}
+#radius-tool svg,#history-tools svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#history-tools{position:absolute;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));z-index:2;display:flex;gap:6px}
+#history-tools button{display:grid;place-items:center;width:44px;height:44px;border-radius:10px;border:1px solid #e9ddc767;background:#17242eeb;color:#f0e5d2}
+#measure-panel{overflow-wrap:anywhere;max-width:min(330px,calc(100% - 88px))}
+#measure,#tokens{width:44px;height:44px}
 </style>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}
@@ -88,6 +96,8 @@ button:focus-visible,a:focus-visible{outline:2px solid #f6ddaa;outline-offset:3p
 
 <button type="button" id="reset" title="Reimposta la visuale (R)" aria-label="Reimposta la visuale"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.4A8.7 8.7 0 1 1 5.3 17"/><path d="M3.4 4.5v6.2h6.2"/></svg></button>
 <button type="button" id="measure" disabled aria-pressed="false" title="Misura distanza (M)" aria-label="Misura distanza"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="8" rx="1" transform="rotate(-45 12 12)"/><path d="m8 13 2 2m1-5 2 2m1-5 2 2"/></svg></button>
+<button type="button" id="radius-tool" disabled aria-pressed="false" title="Area sferica (A)" aria-label="Area sferica"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="9" ry="3.5"/><path d="M12 3v18"/></svg></button>
+<div id="history-tools" aria-label="Cronologia pedine"><button type="button" id="undo" disabled aria-label="Annulla ultima modifica" title="Annulla (Ctrl+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12"/></svg></button><button type="button" id="redo" disabled aria-label="Ripristina ultima modifica" title="Ripristina (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 5 5-5 5m5-5H10a6 6 0 0 0 0 12"/></svg></button></div>
 <div id="measure-panel" hidden role="status" aria-live="polite"><strong id="measure-value"></strong><span id="measure-hint"></span></div>
 <button type="button" id="tokens" disabled aria-pressed="false" title="Pedine (P)" aria-label="Pedine"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.6"/><path d="M12 8v7m-5-4 5-2 5 2m-5 4-4 5m4-5 4 5"/></svg></button>
 <section id="token-panel" hidden aria-label="Gestione pedine">
@@ -287,9 +297,9 @@ function resetCamera(){
  camera.position.copy(homePosition);
  controls.update();
 }
-document.querySelector('#reset').addEventListener('click',resetCamera);
+document.querySelector('#reset').addEventListener('click',()=>{if(measuring||measureComplete)setMeasuring(false);resetCamera();});
 window.addEventListener('keydown',event=>{
- if(event.key.toLowerCase()==='r'&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!isEditing(event))resetCamera();
+ if(event.key.toLowerCase()==='r'&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!isEditing(event)){if(measuring||measureComplete)setMeasuring(false);resetCamera();}
 });
 function resize(){
  const width=viewport.clientWidth,height=Math.max(1,viewport.clientHeight);
@@ -336,8 +346,9 @@ renderer.domElement.addEventListener('pointerup',event=>{
 });
 controls.addEventListener('start',()=>{hasUserMovedCamera=true});
 
-// Ruler: real world-space ray hits on the ship, independent of camera zoom.
+// Temporary tactical measurement: one anchor and a live endpoint.
 const measureButton=document.querySelector('#measure');
+const radiusButton=document.querySelector('#radius-tool');
 const measurePanel=document.querySelector('#measure-panel');
 const measureValue=document.querySelector('#measure-value');
 const measureHint=document.querySelector('#measure-hint');
@@ -346,72 +357,144 @@ scene.add(measurement);
 const markerGeometry=new THREE.SphereGeometry(.055,12,8);
 const markerMaterial=new THREE.MeshBasicMaterial({color:0xffdc83,depthTest:false,depthWrite:false});
 const lineMaterial=new THREE.LineBasicMaterial({color:0xffdc83,depthTest:false,depthWrite:false});
-let measuring=false;
-let measurePoints=[];
+const measureLine=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),lineMaterial);
+measureLine.frustumCulled=false;measureLine.renderOrder=9;
+const anchorMarker=new THREE.Mesh(markerGeometry,markerMaterial),endMarker=new THREE.Mesh(markerGeometry,markerMaterial);
+anchorMarker.renderOrder=endMarker.renderOrder=10;
+const areaGeometry=new THREE.SphereGeometry(1,32,20);
+const areaShell=new THREE.Mesh(areaGeometry,new THREE.MeshBasicMaterial({color:0xf4a340,transparent:true,opacity:.13,depthWrite:false,side:THREE.DoubleSide}));
+const areaWire=new THREE.LineSegments(new THREE.WireframeGeometry(areaGeometry),new THREE.LineBasicMaterial({color:0xf4a340,transparent:true,opacity:.25,depthTest:false,depthWrite:false}));
+const areaMarks=new THREE.Group();
+const areaMarkGeometry=new THREE.RingGeometry(.39,.54,32);
+const areaMarkMaterial=new THREE.MeshBasicMaterial({color:0xffa632,side:THREE.DoubleSide,depthTest:false,depthWrite:false});
+measurement.add(anchorMarker,endMarker,measureLine,areaShell,areaWire,areaMarks);
+let measuring=false,measureMode='distance',measurePoints=[],measureGesture=null,measureComplete=false;
 function clearMeasurement(){
- for(const child of [...measurement.children]){
-  measurement.remove(child);
-  if(child.isLine)child.geometry.dispose();
- }
- measurePoints=[];
+ measurement.visible=false;areaMarks.clear();
+ measurePoints=[];measureComplete=false;
  measureValue.textContent='';
- measureHint.textContent='Tocca due punti sul ponte o due pedine.';
+ measureHint.textContent=measureMode==='radius'?'Tocca il centro della sfera.':'Tocca il punto di partenza.';
 }
-function setMeasuring(active){
- if(active&&!metricReady)return;
- if(active)hideMovement();
- if(active&&tokenMode)setTokenMode(false);
- measuring=active;
- tapTime=0;
- clearMeasurement();
- measureButton.setAttribute('aria-pressed',String(active));
- measurePanel.hidden=!active;
- viewport.classList.toggle('measuring',active);
+measurement.visible=false;
+function syncMeasureUI(){
+ measureButton.setAttribute('aria-pressed',String(measuring&&measureMode==='distance'));
+ radiusButton.setAttribute('aria-pressed',String(measuring&&measureMode==='radius'));
+ measurePanel.hidden=!measuring&&!measureComplete;
+ viewport.classList.toggle('measuring',measuring);
  updateTokenPanel();
 }
-measureButton.addEventListener('click',()=>setMeasuring(!measuring));
+function cancelMeasureGesture(){
+ if(!measureGesture)return;
+ const id=measureGesture.id;measureGesture=null;controls.enabled=true;
+ if(renderer.domElement.hasPointerCapture(id))renderer.domElement.releasePointerCapture(id);
+}
+function setMeasuring(active,mode=measureMode){
+ if(active&&!metricReady)return;
+ cancelMeasureGesture();
+ if(active){finishTokenDrag();hideMovement();if(tokenMode)setTokenMode(false);selectToken(null);}
+ measureMode=mode;measuring=active;tapTime=0;
+ clearMeasurement();syncMeasureUI();
+}
+function toggleMeasure(mode){setMeasuring(!(measuring&&measureMode===mode),mode);}
+measureButton.addEventListener('click',()=>toggleMeasure('distance'));
+radiusButton.addEventListener('click',()=>toggleMeasure('radius'));
 window.addEventListener('keydown',event=>{
- if(event.repeat||event.altKey||event.ctrlKey||event.metaKey||!ship)return;
- if(event.key.toLowerCase()==='m'&&!isEditing(event))setMeasuring(!measuring);
- if(event.key==='Escape'&&measuring)setMeasuring(false);
+ if(event.repeat||event.altKey||event.ctrlKey||event.metaKey||!ship||isEditing(event))return;
+ if(event.key.toLowerCase()==='m')toggleMeasure('distance');
+ if(event.key.toLowerCase()==='a')toggleMeasure('radius');
+ if(event.key==='Escape'&&(measuring||measureComplete))setMeasuring(false);
 });
-function addMeasurePoint(event){
- if(!ship)return;
+function measurementPoint(event,allowPlane=false){
  const token=tokenHit(event);
  const point=token?token.group.position:deckHit(event)?.point;
- if(!point)return;
- if(measurePoints.length===2)clearMeasurement();
- measurePoints.push(point.clone());
- const marker=new THREE.Mesh(markerGeometry,markerMaterial);
- marker.position.copy(point);
- marker.renderOrder=10;
- measurement.add(marker);
- if(measurePoints.length===1){
-  measureHint.textContent='Ora scegli il secondo punto.';
-  return;
+ if(point)return point.clone();
+ if(allowPlane&&measurePoints.length){
+  // When aiming over open water, use the horizontal plane of the anchor.
+  return airHit(event,{origin:measurePoints[0],offsetX:0,offsetY:0});
  }
- const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(measurePoints),lineMaterial);
- line.renderOrder=9;
- measurement.add(line);
- const metres=distanceMetres(measurePoints[0],measurePoints[1]);
- measureValue.textContent=metricText(metres)+' m · '+metricText(metres/DND_SQUARE_METRES)+' quadretti';
- measureHint.textContent='Distanza 3D in linea retta · 1 quadretto = 1,5 m. Tocca per ricominciare.';
+ return null;
 }
-// A drag or multi-touch gesture remains a camera operation, not a ruler click.
+function drawMeasurement(){
+ const a=measurePoints[0],b=measurePoints[1];
+ measurement.visible=!!a;
+ if(!a)return;
+ anchorMarker.position.copy(a);
+ endMarker.visible=measureLine.visible=!!b;
+ areaShell.visible=areaWire.visible=false;areaMarks.clear();
+ if(!b){measureHint.textContent='Trascina per scegliere il secondo punto.';return;}
+ endMarker.position.copy(b);
+ const pos=measureLine.geometry.attributes.position;
+ pos.setXYZ(0,a.x,a.y,a.z);pos.setXYZ(1,b.x,b.y,b.z);pos.needsUpdate=true;
+ const metres=distanceMetres(measurePoints[0],measurePoints[1]);
+ measureValue.textContent=(measureMode==='radius'?'Raggio: ':'')+metricText(metres)+' m · '+metricText(metres/DND_SQUARE_METRES)+' quadretti';
+ const components=movementComponents(a,b);
+ if(measureMode==='radius'){
+  areaShell.position.copy(a);areaWire.position.copy(a);
+  areaShell.scale.setScalar(metres);areaWire.scale.setScalar(metres);
+  areaShell.visible=areaWire.visible=metres>0;
+  let count=0;
+  for(const t of tokens){
+   if(distanceMetres(a,t.group.position)>metres+1e-8)continue;
+   count++;
+   const mark=new THREE.Mesh(areaMarkGeometry,areaMarkMaterial);
+   mark.rotation.x=-Math.PI/2;mark.position.copy(t.group.position);mark.position.y+=.065;mark.renderOrder=11;
+   areaMarks.add(mark);
+  }
+  measureHint.textContent=count+' '+(count===1?'pedina inclusa':'pedine incluse')+' (base) · '+(measureComplete?'Tocca la scena per chiudere.':'Trascina per variare il raggio.');
+ }else{
+  measureHint.textContent='Orizz. '+metricText(components.horizontal)+' m · Dislivello '+(components.vertical<0?'−':'+')+metricText(Math.abs(components.vertical))+' m. '+(measureComplete?'Tocca la scena per chiudere.':'Trascina per misurare.');
+ }
+}
 const activePointers=new Set();
 let candidate=null;
+// Capture the measuring pointer before OrbitControls and token dragging.
+renderer.domElement.addEventListener('pointerdown',event=>{
+ if(measureComplete){setMeasuring(false);return;}
+ if(!measuring||event.button!==0||activePointers.size)return;
+ if(measureGesture){cancelMeasureGesture();clearMeasurement();syncMeasureUI();return;}
+ const point=measurementPoint(event,measurePoints.length>0);
+ if(!point)return;
+ const first=!measurePoints.length;
+ if(first)measurePoints=[point];else measurePoints[1]=point;
+ measureGesture={id:event.pointerId,x:event.clientX,y:event.clientY,first,moved:false};
+ drawMeasurement();controls.enabled=false;updateHistoryButtons();
+ renderer.domElement.setPointerCapture(event.pointerId);
+ event.stopImmediatePropagation();
+},true);
+renderer.domElement.addEventListener('pointermove',event=>{
+ if(measureGesture?.id!==event.pointerId)return;
+ if(!measureGesture.moved&&Math.hypot(event.clientX-measureGesture.x,event.clientY-measureGesture.y)<4)return;
+ measureGesture.moved=true;
+ const point=measurementPoint(event,true);
+ if(point){measurePoints[1]=point;drawMeasurement();}
+ event.stopImmediatePropagation();
+},true);
+for(const type of ['pointerup','pointercancel','lostpointercapture']){
+ renderer.domElement.addEventListener(type,event=>{
+  if(measureGesture?.id!==event.pointerId)return;
+  if(type==='pointerup'){
+   if(!measureGesture.first||measureGesture.moved){
+    const point=measurementPoint(event,true);if(point)measurePoints[1]=point;
+   }
+   cancelMeasureGesture();
+   if(measurePoints.length===2){measuring=false;measureComplete=true;}
+   drawMeasurement();syncMeasureUI();
+  }else{cancelMeasureGesture();clearMeasurement();syncMeasureUI();}
+  event.stopImmediatePropagation();
+ },true);
+}
+window.addEventListener('blur',()=>{if(measureGesture){cancelMeasureGesture();clearMeasurement();syncMeasureUI();}});
 renderer.domElement.addEventListener('pointerdown',event=>{
  activePointers.add(event.pointerId);
  if(activePointers.size!==1){candidate=null;return;}
- if((measuring||tokenMode||selectedToken)&&event.button===0)candidate={id:event.pointerId,x:event.clientX,y:event.clientY};
+ if((tokenMode||selectedToken)&&event.button===0)candidate={id:event.pointerId,x:event.clientX,y:event.clientY};
 });
 renderer.domElement.addEventListener('pointermove',event=>{
  if(candidate?.id===event.pointerId&&Math.hypot(event.clientX-candidate.x,event.clientY-candidate.y)>8)candidate=null;
 });
 window.addEventListener('pointerup',event=>{
  if(candidate?.id===event.pointerId&&activePointers.size===1&&Math.hypot(event.clientX-candidate.x,event.clientY-candidate.y)<=8){
-  if(measuring)addMeasurePoint(event);
-  else if(tokenMode)handleTokenTap(event);
+  if(tokenMode)handleTokenTap(event);
   else if(selectedToken)selectToken(null);
  }
  if(candidate?.id===event.pointerId)candidate=null;
@@ -561,11 +644,54 @@ function createToken(position,name,color,altitude=0){
  updateFlightGuide(t);
  return t;
 }
-function persistTokens(){
+const undoButton=document.querySelector('#undo'),redoButton=document.querySelector('#redo');
+const HISTORY_LIMIT=100;
+const undoStack=[],redoStack=[];
+let lastSnapshot='[]';
+function tokenSnapshot(){return JSON.stringify(tokens.map(t=>({name:t.name,color:t.color,position:t.group.position.toArray(),altitude:t.altitude})));}
+function updateHistoryButtons(){
+ undoButton.disabled=!metricReady||!!dragToken||!!measureGesture||!undoStack.length;
+ redoButton.disabled=!metricReady||!!dragToken||!!measureGesture||!redoStack.length;
+}
+function recordSnapshot(snapshot){
+ if(snapshot===lastSnapshot)return;
+ undoStack.push(lastSnapshot);
+ if(undoStack.length>HISTORY_LIMIT)undoStack.shift();
+ redoStack.length=0;lastSnapshot=snapshot;
+}
+function disposeToken(t){
+ tokenGroup.remove(t.group);t.material.dispose();t.guide.geometry.dispose();
+ if(t.label){t.label.material.map.dispose();t.label.material.dispose();}
+}
+function applyHistory(snapshot){
+ setMeasuring(false);placingToken=false;selectToken(null);
+ for(const t of tokens)disposeToken(t);
+ tokens.length=0;
+ for(const t of JSON.parse(snapshot))createToken(new THREE.Vector3(...t.position),t.name,t.color,t.altitude);
+ lastSnapshot=snapshot;
+ tokenName.value='';persistTokens(false);updateTokenPanel();
+}
+function stepHistory(redo=false){
+ if(!metricReady||dragToken||measureGesture)return;
+ recordSnapshot(tokenSnapshot());
+ const from=redo?redoStack:undoStack,to=redo?undoStack:redoStack;
+ if(!from.length){updateHistoryButtons();return;}
+ to.push(lastSnapshot);applyHistory(from.pop());
+}
+undoButton.addEventListener('click',()=>stepHistory());
+redoButton.addEventListener('click',()=>stepHistory(true));
+window.addEventListener('keydown',event=>{
+ if(isEditing(event)||event.altKey||!(event.ctrlKey||event.metaKey))return;
+ const key=event.key.toLowerCase();
+ if(key==='z'||key==='y'){event.preventDefault();stepHistory(key==='y'||event.shiftKey);}
+});
+function persistTokens(record=true){
+ const snapshot=tokenSnapshot();
+ if(record)recordSnapshot(snapshot);
  try{
-  localStorage.setItem(TOKEN_KEY,JSON.stringify(tokens.map(t=>({name:t.name,color:t.color,position:t.group.position.toArray(),altitude:t.altitude}))));
+  localStorage.setItem(TOKEN_KEY,snapshot);
  }catch(error){console.warn('Pedine non salvate localmente',error);}
- tokenCount.textContent=String(tokens.length);
+ tokenCount.textContent=String(tokens.length);updateHistoryButtons();
 }
 function restoreTokens(){
  try{
@@ -577,7 +703,7 @@ function restoreTokens(){
    }
   }
  }catch(error){console.warn('Pedine salvate non leggibili',error);}
- tokenCount.textContent=String(tokens.length);
+ tokenCount.textContent=String(tokens.length);lastSnapshot=tokenSnapshot();updateHistoryButtons();
 }
 function updateFlightGuide(t){
  const position=t.guide.geometry.attributes.position;
@@ -679,7 +805,7 @@ function snapDeck(origin,target){
  return origin.clone();
 }
 function updateTokenPanel(){
- updateAltitudePanel();
+ updateHistoryButtons();updateAltitudePanel();
  tokenPanel.hidden=!tokenMode;
  tokenButton.setAttribute('aria-pressed',String(tokenMode));
  tokenAdd.setAttribute('aria-pressed',String(placingToken));
@@ -692,6 +818,7 @@ function updateTokenPanel(){
  tokenHint.textContent=placingToken?'Tocca un punto sul ponte.':selectedToken?'Trascina a scatti di 1,5 m o premi Elimina.':'Aggiungi o seleziona una pedina. Puoi trascinarle anche a pannello chiuso.';
 }
 function selectToken(t){
+ if(measureComplete)setMeasuring(false);
  hideMovement();
  selectedToken=t;
  altitudeStatus.textContent='Quota dal piano di partenza.';
@@ -708,7 +835,7 @@ function finishTokenDrag(){
 }
 function setTokenMode(active){
  if(active&&!metricReady)return;
- if(active&&measuring)setMeasuring(false);
+ if(active&&(measuring||measureComplete))setMeasuring(false);
  finishTokenDrag();
  tokenMode=active;placingToken=false;tapTime=0;
  tokenButton.setAttribute('aria-pressed',String(active));
@@ -724,20 +851,19 @@ tokenAdd.addEventListener('click',()=>{
 });
 tokenName.addEventListener('input',()=>{
  if(!selectedToken)return;
- selectedToken.name=tokenName.value.trim();refreshLabel(selectedToken);persistTokens();
+ selectedToken.name=tokenName.value.trim();refreshLabel(selectedToken);persistTokens(false);
 });
 tokenColor.addEventListener('input',()=>{
  if(!selectedToken)return;
- selectedToken.color=tokenColor.value;selectedToken.material.color.set(tokenColor.value);persistTokens();
+ selectedToken.color=tokenColor.value;selectedToken.material.color.set(tokenColor.value);persistTokens(false);
 });
+for(const field of [tokenName,tokenColor])field.addEventListener('change',()=>persistTokens());
 function deleteSelectedToken(){
  if(!selectedToken||dragToken||measuring)return;
  hideMovement();
  const t=selectedToken;selectedToken=null;
  tokens.splice(tokens.indexOf(t),1);
- tokenGroup.remove(t.group);
- t.material.dispose();t.guide.geometry.dispose();
- if(t.label){t.label.material.map.dispose();t.label.material.dispose();}
+ disposeToken(t);
  tokenName.value='';
  updateTokenPanel();persistTokens();
 }
@@ -820,7 +946,7 @@ try{
  });
  scene.add(ship);
  fitCamera();
- measureButton.disabled=!metricReady;
+ measureButton.disabled=radiusButton.disabled=!metricReady;
  tokenButton.disabled=!metricReady;
  if(metricReady){
   restoreTokens();

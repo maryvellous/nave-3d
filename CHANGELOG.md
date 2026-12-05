@@ -1,5 +1,12 @@
 # Changelog — Nave 3D
 
+## 2026-12-05 — Strumenti tattici temporanei e cronologia
+
+- Righello live a trascinamento, misura a uso singolo con pulizia automatica.
+- Area sferica 3D con raggio live e indicazione delle pedine incluse per base.
+- Undo/redo di sessione per modifiche delle pedine, persistenti al ripristino.
+- Test di regressione per interazione, scala e cronologia.
+
 Le date sono espresse nel fuso Europe/Rome. I riferimenti sono commit effettivi del repository; non è stata inventata una numerazione di release o creato un tag.
 
 ## 5 dicembre 2026 — Battlemap tattica e dislivelli
