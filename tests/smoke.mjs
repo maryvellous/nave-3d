@@ -16,6 +16,7 @@ try{
  assert.equal(response?.status(),200);
  await page.locator('#viewport canvas').waitFor({timeout:30000});
  await page.locator('#status').waitFor({state:'detached',timeout:120000});
+ assert.equal(await page.locator('#viewport').getAttribute('data-metric-scale'),'verified');
  await page.locator('#reset').click();
  const canvas=await page.locator('#viewport canvas').boundingBox();
  assert.ok(canvas?.width>100&&canvas?.height>100,'3D viewer did not initialize');
