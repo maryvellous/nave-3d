@@ -42,6 +42,12 @@ Apri il pulsante con l'omino (o **P**). Imposta nome (facoltativo) e colore, pre
 
 Le pedine sono alte circa 1,26 m in scala (rappresentazione stilizzata, ridotta del 25%) e la base misura 0,675 m di diametro. Le posizioni sono coordinate 3D delle superfici rivolte verso l'alto, con esclusione di vele e sartiame identificabili dai nomi delle mesh/materiali. È un filtro geometrico, non una mappa delle aree calpestabili: possono restare selezionabili superfici orizzontali non percorribili. Durante il trascinamento viene mantenuto l'offset del punto di presa rispetto alla base, evitando salti all'avvio. Le coordinate salvate precedentemente non sono alterate. Le pedine vengono salvate in localStorage sul browser/dispositivo corrente, senza sincronizzazione o account.
 
+### Pedine in volo (tablet e desktop)
+
+Tocca una pedina: compare il controllo contestuale **Quota**, con pulsanti touch da 44 px. Usa ↑/↓ per variare di 1,5 m, inserisci un valore in metri (0–300, al centesimo) e premi OK per impostarlo, oppure premi **A terra** per atterrare sulla prima superficie idonea sottostante. Se non c'è una superficie della nave sotto la pedina, l'atterraggio non avviene.
+
+La quota è relativa al piano orizzontale di partenza, non alla superficie variabile sotto la pedina. La linea tratteggiata indica quel piano; la pedina in volo si trascina su un piano orizzontale alla sua altezza, anche oltre il bordo della nave. Il righello misura dalla base sospesa e include la componente verticale. Quota e coordinate sono salvate localmente; i salvataggi precedenti senza quota vengono interpretati come pedine a terra. Non sono simulate collisioni, gravità o limiti del movimento D&D.
+
 ## Avvio e pubblicazione
 
 ```bash
