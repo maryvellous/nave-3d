@@ -44,6 +44,10 @@ button:focus-visible,a:focus-visible{outline:2px solid #f6ddaa;outline-offset:3p
 #token-movement{position:absolute;top:max(16px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:2;max-width:calc(100% - 24px);padding:10px 16px;border:1px solid #e9ddc767;border-radius:12px;background:#17242ef2;color:#f6ddaa;font-size:15px;text-align:center;pointer-events:none;white-space:nowrap;box-shadow:0 4px 16px #0005;font-variant-numeric:tabular-nums}
 #token-movement[hidden]{display:none}
 #token-movement strong{font-size:20px}
+#token-quick-delete{position:absolute;left:max(12px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));z-index:2;display:flex;align-items:center;gap:8px;max-width:calc(100% - 85px);padding:10px 13px;border:1px solid #e8a4a4;border-radius:10px;background:#44282deb;color:#ffdddd;font-size:13px;box-shadow:0 4px 16px #0005}
+#token-quick-delete[hidden]{display:none}
+#token-quick-delete svg{width:17px;height:17px;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#token-quick-delete span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #token-hint{margin:8px 0 0;font-size:11px;line-height:1.4;color:#dfd8c6}
 @media(max-height:400px){#token-panel{bottom:8px;max-height:calc(100% - 16px);overflow:auto}}
 #reset:hover,#reset:focus-visible{opacity:1;background:#2d3840}
@@ -77,6 +81,7 @@ button:focus-visible,a:focus-visible{outline:2px solid #f6ddaa;outline-offset:3p
  <div class="token-actions"><button type="button" id="token-add" aria-pressed="false">+ Aggiungi</button><button type="button" id="token-delete" disabled>Elimina</button></div>
  <p id="token-hint" role="status" aria-live="polite">Aggiungi o seleziona una pedina.</p>
 </section>
+<button type="button" id="token-quick-delete" hidden aria-label="Elimina pedina selezionata"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V3h8v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg><span>Elimina pedina</span></button>
 <div id="token-movement" hidden aria-label="Distanza dello spostamento"><strong id="token-metres">0 m</strong><span id="token-squares"></span></div>
 </main>
 <script type="module">
@@ -298,6 +303,7 @@ function setMeasuring(active){
  measureButton.setAttribute('aria-pressed',String(active));
  measurePanel.hidden=!active;
  viewport.classList.toggle('measuring',active);
+ updateTokenPanel();
 }
 measureButton.addEventListener('click',()=>setMeasuring(!measuring));
 window.addEventListener('keydown',event=>{
@@ -337,7 +343,7 @@ let candidate=null;
 renderer.domElement.addEventListener('pointerdown',event=>{
  activePointers.add(event.pointerId);
  if(activePointers.size!==1){candidate=null;return;}
- if((measuring||tokenMode)&&event.button===0)candidate={id:event.pointerId,x:event.clientX,y:event.clientY};
+ if((measuring||tokenMode||selectedToken)&&event.button===0)candidate={id:event.pointerId,x:event.clientX,y:event.clientY};
 });
 renderer.domElement.addEventListener('pointermove',event=>{
  if(candidate?.id===event.pointerId&&Math.hypot(event.clientX-candidate.x,event.clientY-candidate.y)>8)candidate=null;
@@ -346,6 +352,7 @@ window.addEventListener('pointerup',event=>{
  if(candidate?.id===event.pointerId&&activePointers.size===1&&Math.hypot(event.clientX-candidate.x,event.clientY-candidate.y)<=8){
   if(measuring)addMeasurePoint(event);
   else if(tokenMode)handleTokenTap(event);
+  else if(selectedToken)selectToken(null);
  }
  if(candidate?.id===event.pointerId)candidate=null;
  activePointers.delete(event.pointerId);
@@ -363,6 +370,7 @@ const tokenName=document.querySelector('#token-name');
 const tokenColor=document.querySelector('#token-color');
 const tokenAdd=document.querySelector('#token-add');
 const tokenDelete=document.querySelector('#token-delete');
+const tokenQuickDelete=document.querySelector('#token-quick-delete');
 const tokenHint=document.querySelector('#token-hint');
 const tokenCount=document.querySelector('#token-count');
 const movementReadout=document.querySelector('#token-movement');
@@ -491,9 +499,11 @@ function updateTokenPanel(){
  tokenAdd.setAttribute('aria-pressed',String(placingToken));
  viewport.classList.toggle('placing-token',tokenMode&&placingToken);
  tokenDelete.disabled=!selectedToken;
- selectionRing.visible=(tokenMode||!!dragToken)&&!!selectedToken;
+ selectionRing.visible=!measuring&&!!selectedToken;
+ tokenQuickDelete.hidden=tokenMode||measuring||placingToken||!!dragToken||!selectedToken;
+ if(selectedToken)tokenQuickDelete.querySelector('span').textContent=selectedToken.name?'Elimina '+selectedToken.name:'Elimina pedina';
  if(selectedToken)selectionRing.position.copy(selectedToken.group.position).add(new THREE.Vector3(0,.1,0));
- tokenHint.textContent=placingToken?'Tocca un punto della nave.':selectedToken?'Trascina la pedina per spostarla.':'Aggiungi o seleziona una pedina. Puoi trascinarle anche a pannello chiuso.';
+ tokenHint.textContent=placingToken?'Tocca un punto della nave.':selectedToken?'Trascina per spostare o premi Elimina.':'Aggiungi o seleziona una pedina. Puoi trascinarle anche a pannello chiuso.';
 }
 function selectToken(t){
  selectedToken=t;
@@ -511,7 +521,7 @@ function finishTokenDrag(){
 function setTokenMode(active){
  if(active&&measuring)setMeasuring(false);
  finishTokenDrag();
- tokenMode=active;placingToken=false;selectedToken=null;tapTime=0;
+ tokenMode=active;placingToken=false;tapTime=0;
  tokenButton.setAttribute('aria-pressed',String(active));
  tokenPanel.hidden=!active;
  updateTokenPanel();
@@ -530,19 +540,23 @@ tokenColor.addEventListener('input',()=>{
  if(!selectedToken)return;
  selectedToken.color=tokenColor.value;selectedToken.material.color.set(tokenColor.value);persistTokens();
 });
-tokenDelete.addEventListener('click',()=>{
- if(!selectedToken)return;
+function deleteSelectedToken(){
+ if(!selectedToken||dragToken||measuring)return;
  const t=selectedToken;selectedToken=null;
  tokens.splice(tokens.indexOf(t),1);
  tokenGroup.remove(t.group);
  t.material.dispose();
  if(t.label){t.label.material.map.dispose();t.label.material.dispose();}
+ tokenName.value='';
  updateTokenPanel();persistTokens();
-});
+}
+tokenDelete.addEventListener('click',deleteSelectedToken);
+tokenQuickDelete.addEventListener('click',deleteSelectedToken);
 window.addEventListener('keydown',event=>{
  if(event.repeat||event.altKey||event.ctrlKey||event.metaKey||!ship)return;
+ if(event.key==='Delete'&&!isEditing(event)&&selectedToken&&!measuring){event.preventDefault();deleteSelectedToken();return;}
  if(event.key.toLowerCase()==='p'&&!isEditing(event))setTokenMode(!tokenMode);
- if(event.key==='Escape'&&tokenMode)setTokenMode(false);
+ if(event.key==='Escape'&&!measuring){if(tokenMode)setTokenMode(false);selectToken(null);}
 });
 function handleTokenTap(event){
  if(placingToken){
