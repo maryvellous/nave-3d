@@ -105,3 +105,14 @@ test('metric picking and compact figures share one world-space coordinate system
  assert.match(html, /id="token-close"/);
  assert.match(html, /persistTokens\(\);setTokenMode\(false\)/);
 });
+
+test('flight uses exact metric altitude, persistent positions and horizontal world plane', () => {
+ assert.match(html, /id="altitude-up"/);
+ assert.match(html, /id="altitude-down"/);
+ assert.match(html, /id="altitude-land"/);
+ assert.match(html, /id="altitude-input" type="number" min="0" max="300" step="0\.01"/);
+ assert.match(html, /t\.group\.position\.y\+=rounded-t\.altitude/);
+ assert.match(html, /flightPlane\.constant=-drag\.origin\.y/);
+ assert.match(html, /altitude:t\.altitude/);
+ assert.match(html, /landingRay\.intersectObject\(ship,true\)\.find\(isDeckSurface\)/);
+});
