@@ -50,6 +50,17 @@ button:focus-visible,a:focus-visible{outline:2px solid #f6ddaa;outline-offset:3p
 #token-quick-delete[hidden]{display:none}
 #token-quick-delete svg{width:17px;height:17px;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 #token-quick-delete span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#token-altitude{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));z-index:2;width:246px;max-width:calc(100% - 84px);padding:10px;border:1px solid #e9ddc767;border-radius:12px;background:#17242ef2;color:#f0e5d2;box-shadow:0 4px 16px #0005;font-size:12px}
+#token-altitude[hidden]{display:none}
+.altitude-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:4px}
+#altitude-current{font-weight:bold;font-variant-numeric:tabular-nums;color:#f6ddaa}
+.altitude-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}
+#token-altitude button,#altitude-input{min-height:44px;border:1px solid #e9ddc767;border-radius:8px;background:#25343b;color:#f0e5d2;font:inherit;touch-action:manipulation}
+#token-altitude button:disabled{opacity:.4}
+#altitude-form{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:6px}
+#altitude-input{width:100%;padding:0 8px;background:#131d25;font-size:16px}
+#altitude-land{width:100%;margin-top:6px}
+#altitude-status{margin:5px 0 0;color:#dfd8c6;line-height:1.35}
 #token-hint{margin:8px 0 0;font-size:11px;line-height:1.4;color:#dfd8c6}
 @media(max-height:400px){#token-panel{bottom:8px;max-height:calc(100% - 16px);overflow:auto}}
 #reset:hover,#reset:focus-visible{opacity:1;background:#2d3840}
@@ -82,6 +93,13 @@ button:focus-visible,a:focus-visible{outline:2px solid #f6ddaa;outline-offset:3p
  <div class="token-fields"><div><label for="token-name">Nome</label><input id="token-name" maxlength="24" placeholder="Nome facoltativo" autocomplete="off"></div><div><label for="token-color">Colore</label><input type="color" id="token-color" value="#60a5fa"></div></div>
  <div class="token-actions"><button type="button" id="token-add" aria-pressed="false">+ Aggiungi</button><button type="button" id="token-delete" disabled>Elimina</button></div>
  <p id="token-hint" role="status" aria-live="polite">Aggiungi o seleziona una pedina.</p>
+</section>
+<section id="token-altitude" hidden aria-label="Quota della pedina selezionata">
+ <div class="altitude-title"><strong>Quota</strong><output id="altitude-current">0,00 m</output></div>
+ <div class="altitude-actions"><button type="button" id="altitude-down" aria-label="Abbassa di 1,5 metri">↓ 1,5 m</button><button type="button" id="altitude-up" aria-label="Alza di 1,5 metri">↑ 1,5 m</button></div>
+ <form id="altitude-form"><input id="altitude-input" type="number" min="0" max="300" step="0.01" inputmode="decimal" aria-label="Quota esatta in metri" required><button type="submit" aria-label="Imposta quota">OK</button></form>
+ <button type="button" id="altitude-land">A terra</button>
+ <p id="altitude-status" role="status">Quota dal piano di partenza.</p>
 </section>
 <button type="button" id="token-quick-delete" hidden aria-label="Elimina pedina selezionata"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V3h8v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg><span>Elimina pedina</span></button>
 <div id="token-movement" hidden aria-label="Distanza dello spostamento"><strong id="token-metres">0 m</strong><span id="token-squares"></span></div>
@@ -159,7 +177,9 @@ function deckHit(event,offsetX=0,offsetY=0){
  raycaster.setFromCamera(pointer,camera);
  // Prefer the first upward-facing surface, not a sail, rope or vertical hull.
  // Face normals are transformed into world space before testing slope.
- return raycaster.intersectObject(ship,true).find(hit=>{
+ return raycaster.intersectObject(ship,true).find(isDeckSurface)||null;
+}
+function isDeckSurface(hit){
   if(!hit.face)return false;
   const object=hit.object;
   const material=Array.isArray(object.material)?object.material[hit.face.materialIndex]:object.material;
@@ -168,7 +188,6 @@ function deckHit(event,offsetX=0,offsetY=0){
   surfaceNormalMatrix.getNormalMatrix(object.matrixWorld);
   surfaceNormal.copy(hit.face.normal).applyNormalMatrix(surfaceNormalMatrix);
   return surfaceNormal.y>=.65;
- })||null;
 }
 const deckDetails=new THREE.Group();
 scene.add(deckDetails);
@@ -406,6 +425,19 @@ const tokenDelete=document.querySelector('#token-delete');
 const tokenQuickDelete=document.querySelector('#token-quick-delete');
 const tokenHint=document.querySelector('#token-hint');
 const tokenCount=document.querySelector('#token-count');
+const altitudePanel=document.querySelector('#token-altitude');
+const altitudeCurrent=document.querySelector('#altitude-current');
+const altitudeInput=document.querySelector('#altitude-input');
+const altitudeStatus=document.querySelector('#altitude-status');
+const altitudeUp=document.querySelector('#altitude-up');
+const altitudeDown=document.querySelector('#altitude-down');
+const altitudeLand=document.querySelector('#altitude-land');
+const flightPlane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
+const flightRay=new THREE.Raycaster();
+const landingRay=new THREE.Raycaster();
+const downDirection=new THREE.Vector3(0,-1,0);
+const altitudeMaterial=new THREE.LineDashedMaterial({color:0xe7cf99,dashSize:.28,gapSize:.18,transparent:true,opacity:.8,depthTest:false,depthWrite:false});
+const MAX_ALTITUDE=300;
 const movementReadout=document.querySelector('#token-movement');
 const movementMetres=document.querySelector('#token-metres');
 const movementSquares=document.querySelector('#token-squares');
@@ -472,23 +504,24 @@ function refreshLabel(t){
   t.label.material.dispose();
   t.label=null;
  }
- if(!t.name)return;
+ const labelText=[t.name,t.altitude>0?'↑ '+metricText(t.altitude)+' m':''].filter(Boolean).join(' · ');
+ if(!labelText)return;
  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
  ctx.font='bold 34px system-ui';
- canvas.width=Math.ceil(ctx.measureText(t.name).width)+32;
+ canvas.width=Math.ceil(ctx.measureText(labelText).width)+32;
  canvas.height=58;
  ctx.font='bold 34px system-ui';
  ctx.fillStyle='#17242b';
  ctx.beginPath();ctx.roundRect(0,0,canvas.width,canvas.height,10);ctx.fill();
  ctx.fillStyle='#fff4dc';ctx.textAlign='center';ctx.textBaseline='middle';
- ctx.fillText(t.name,canvas.width/2,canvas.height/2);
+ ctx.fillText(labelText,canvas.width/2,canvas.height/2);
  const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
  t.label=new THREE.Sprite(new THREE.SpriteMaterial({map,depthWrite:false,toneMapped:false}));
  t.label.userData.token=t;
  t.label.position.y=1.49;t.label.scale.set(canvas.width/58*.28,.28,1);
  t.group.add(t.label);
 }
-function createToken(position,name,color){
+function createToken(position,name,color,altitude=0){
  const group=new THREE.Group();
  const material=new THREE.MeshBasicMaterial({color,toneMapped:false});
  const body=new THREE.Group();body.scale.setScalar(TOKEN_BODY_SCALE);group.add(body);
@@ -501,15 +534,18 @@ function createToken(position,name,color){
  makeLimb(body,material,[0,.68,0],[.26,.12,0]);
  const pick=new THREE.Mesh(tokenPickGeometry,tokenPickMaterial);pick.position.y=.65;group.add(pick);
  group.position.copy(position);
- const t={group,material,pick,name,color,label:null};
+ const guide=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),altitudeMaterial);
+ guide.frustumCulled=false;guide.renderOrder=8;group.add(guide);
+ const t={group,material,pick,name,color,label:null,altitude,guide};
  pick.userData.token=t;
  tokens.push(t);tokenGroup.add(group);
  refreshLabel(t);
+ updateFlightGuide(t);
  return t;
 }
 function persistTokens(){
  try{
-  localStorage.setItem(TOKEN_KEY,JSON.stringify(tokens.map(t=>({name:t.name,color:t.color,position:t.group.position.toArray()}))));
+  localStorage.setItem(TOKEN_KEY,JSON.stringify(tokens.map(t=>({name:t.name,color:t.color,position:t.group.position.toArray(),altitude:t.altitude}))));
  }catch(error){console.warn('Pedine non salvate localmente',error);}
  tokenCount.textContent=String(tokens.length);
 }
@@ -518,13 +554,71 @@ function restoreTokens(){
   const saved=JSON.parse(localStorage.getItem(TOKEN_KEY)||'[]');
   if(Array.isArray(saved))for(const t of saved){
    if(Array.isArray(t.position)&&t.position.length===3&&t.position.every(Number.isFinite)&&typeof t.name==='string'&&/^#[0-9a-f]{6}$/i.test(t.color)){
-    createToken(new THREE.Vector3(...t.position),t.name.slice(0,24),t.color);
+    const altitude=Number.isFinite(t.altitude)&&t.altitude>=0&&t.altitude<=MAX_ALTITUDE?t.altitude:0;
+    createToken(new THREE.Vector3(...t.position),t.name.slice(0,24),t.color,altitude);
    }
   }
  }catch(error){console.warn('Pedine salvate non leggibili',error);}
  tokenCount.textContent=String(tokens.length);
 }
+function updateFlightGuide(t){
+ const position=t.guide.geometry.attributes.position;
+ position.setXYZ(0,0,0,0);
+ position.setXYZ(1,0,-t.altitude,0);
+ position.needsUpdate=true;
+ t.guide.computeLineDistances();
+ t.guide.visible=t.altitude>0;
+}
+function updateAltitudePanel(){
+ const t=selectedToken;
+ altitudePanel.hidden=!t||measuring||placingToken||!!dragToken;
+ if(!t)return;
+ altitudeCurrent.textContent=metricText(t.altitude)+' m';
+ if(document.activeElement!==altitudeInput)altitudeInput.value=String(t.altitude);
+ altitudeUp.disabled=t.altitude>=MAX_ALTITUDE;
+ altitudeDown.disabled=altitudeLand.disabled=t.altitude===0;
+}
+function landToken(t){
+ const p=t.group.position;
+ landingRay.set(new THREE.Vector3(p.x,p.y+.01,p.z),downDirection);
+ const hit=landingRay.intersectObject(ship,true).find(isDeckSurface);
+ if(!hit){altitudeStatus.textContent='Nessuna superficie della nave sotto la pedina.';return false;}
+ t.group.position.copy(hit.point);
+ t.altitude=0;
+ return true;
+}
+function setAltitude(value){
+ const t=selectedToken;
+ if(!t||dragToken||measuring||!Number.isFinite(value)||value<0||value>MAX_ALTITUDE)return;
+ const rounded=Math.round(value*100)/100;
+ if(rounded===0&&t.altitude>0){if(!landToken(t))return;}
+ else{t.group.position.y+=rounded-t.altitude;t.altitude=rounded;}
+ refreshLabel(t);updateFlightGuide(t);updateTokenPanel();persistTokens();
+ altitudeInput.value=String(t.altitude);
+ altitudeStatus.textContent='Quota dal piano di partenza.';
+}
+altitudeUp.addEventListener('click',()=>setAltitude(Math.min(MAX_ALTITUDE,selectedToken.altitude+DND_SQUARE_METRES)));
+altitudeDown.addEventListener('click',()=>setAltitude(Math.max(0,selectedToken.altitude-DND_SQUARE_METRES)));
+altitudeLand.addEventListener('click',()=>setAltitude(0));
+document.querySelector('#altitude-form').addEventListener('submit',event=>{
+ event.preventDefault();
+ setAltitude(altitudeInput.valueAsNumber);
+});
+function airHit(event,drag){
+ const rect=renderer.domElement.getBoundingClientRect();
+ const x=event.clientX-drag.offsetX,y=event.clientY-drag.offsetY;
+ if(x<rect.left||x>rect.right||y<rect.top||y>rect.bottom)return null;
+ pointer.set((x-rect.left)/rect.width*2-1,-(y-rect.top)/rect.height*2+1);
+ camera.updateMatrixWorld(true);
+ flightRay.setFromCamera(pointer,camera);
+ // Avoid enormous jumps when the camera is nearly parallel to the flight plane.
+ if(Math.abs(flightRay.ray.direction.y)<.035)return null;
+ flightPlane.constant=-drag.origin.y;
+ const point=flightRay.ray.intersectPlane(flightPlane,new THREE.Vector3());
+ return point&&point.distanceTo(drag.origin)<300?point:null;
+}
 function updateTokenPanel(){
+ updateAltitudePanel();
  tokenPanel.hidden=!tokenMode;
  tokenButton.setAttribute('aria-pressed',String(tokenMode));
  tokenAdd.setAttribute('aria-pressed',String(placingToken));
@@ -538,7 +632,8 @@ function updateTokenPanel(){
 }
 function selectToken(t){
  selectedToken=t;
- if(t){tokenName.value=t.name;tokenColor.value=t.color;}
+ altitudeStatus.textContent='Quota dal piano di partenza.';
+ if(t){tokenName.value=t.name;tokenColor.value=t.color;altitudeInput.value=String(t.altitude);}
  updateTokenPanel();
 }
 function finishTokenDrag(){
@@ -578,7 +673,7 @@ function deleteSelectedToken(){
  const t=selectedToken;selectedToken=null;
  tokens.splice(tokens.indexOf(t),1);
  tokenGroup.remove(t.group);
- t.material.dispose();
+ t.material.dispose();t.guide.geometry.dispose();
  if(t.label){t.label.material.map.dispose();t.label.material.dispose();}
  tokenName.value='';
  updateTokenPanel();persistTokens();
@@ -616,8 +711,13 @@ renderer.domElement.addEventListener('pointermove',event=>{
  if(dragToken?.id!==event.pointerId)return;
  if(!dragToken.moved&&Math.hypot(event.clientX-dragToken.x,event.clientY-dragToken.y)<5)return;
  dragToken.moved=true;
- const hit=shipHit(event,dragToken.offsetX,dragToken.offsetY);
- if(hit){dragToken.token.group.position.copy(hit.point);updateTokenPanel();showMovement();}
+ if(dragToken.token.altitude>0){
+  const point=airHit(event,dragToken);
+  if(point){dragToken.token.group.position.copy(point);updateTokenPanel();showMovement();}
+ }else{
+  const hit=shipHit(event,dragToken.offsetX,dragToken.offsetY);
+  if(hit){dragToken.token.group.position.copy(hit.point);updateTokenPanel();showMovement();}
+ }
 },true);
 for(const type of ['pointerup','pointercancel','lostpointercapture']){
  renderer.domElement.addEventListener(type,event=>{
