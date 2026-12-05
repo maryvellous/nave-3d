@@ -57,7 +57,7 @@ test('stick figures use world coordinates, editable names/colors and local persi
 
 test('restored figures can be dragged with the panel closed and show live movement', () => {
  assert.match(html, /if\(measuring\|\|placingToken\|\|event\.button!==0\|\|activePointers\.size\|\|dragToken\)return/);
- assert.match(html, /distanceMetres\(dragToken\.origin,t\.group\.position\)/);
+ assert.match(html, /showMovementBetween\(dragToken\.origin,t\.group\.position\)/);
  assert.match(html, /id="token-movement" hidden/);
  assert.match(html, /showMovement\(\)/);
  assert.match(html, /hideMovement\(\)/);
@@ -96,7 +96,7 @@ test('metric picking and compact figures share one world-space coordinate system
  assert.match(html, /const DND_SQUARE_METRES=1\.5/);
  assert.match(html, /metricReady=Math\.abs\(size\.x-9\.52657\)<\.05/);
  assert.match(html, /setFromObject\(ship,true\)/);
- assert.match(html, /function distanceMetres\(a,b\)\{return a\.distanceTo\(b\);\}/);
+ assert.match(html, /function distanceMetres\(a,b\)\{return movementComponents\(a,b\)\.total;\}/);
  assert.match(html, /getNormalMatrix\(object\.matrixWorld\)/);
  assert.match(html, /surfaceNormal\.y>=\.65/);
  assert.match(html, /const TOKEN_BODY_SCALE=\.75/);
@@ -124,4 +124,17 @@ test('movement snaps actual 3D positions, not just displayed values', () => {
  assert.match(html, /Math\.abs\(error\)<=SNAP_TOLERANCE/);
  assert.match(html, /copy\(snapFlight\(dragToken\.origin,point\)\)/);
  assert.match(html, /const SNAP_TOLERANCE=\.003/);
+});
+
+test('movement includes horizontal and signed vertical displacement in 3D', () => {
+ const source=html.match(/function movementComponents\(a,b\)\{[\s\S]*?\n\}/)?.[0];
+ assert.ok(source);
+ const components=new Function(source+'; return movementComponents;')();
+ const origin={x:0,y:0,z:0};
+ assert.deepEqual(components(origin,{x:6,y:4.5,z:0}),{horizontal:6,vertical:4.5,total:7.5});
+ assert.deepEqual(components(origin,{x:0,y:-4.5,z:6}),{horizontal:6,vertical:-4.5,total:7.5});
+ assert.deepEqual(components(origin,{x:0,y:1.5,z:0}),{horizontal:0,vertical:1.5,total:1.5});
+ assert.deepEqual(components(origin,{x:0,y:0,z:0}),{horizontal:0,vertical:0,total:0});
+ assert.deepEqual(components(origin,{x:3,y:12,z:4}),{horizontal:5,vertical:12,total:13});
+ assert.match(html, /showMovementBetween\(origin,t\.group\.position,true\)/);
 });

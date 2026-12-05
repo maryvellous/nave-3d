@@ -46,6 +46,8 @@ button:focus-visible,a:focus-visible{outline:2px solid #f6ddaa;outline-offset:3p
 #token-movement{position:absolute;top:max(16px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:2;max-width:calc(100% - 24px);padding:10px 16px;border:1px solid #e9ddc767;border-radius:12px;background:#17242ef2;color:#f6ddaa;font-size:15px;text-align:center;pointer-events:none;white-space:nowrap;box-shadow:0 4px 16px #0005;font-variant-numeric:tabular-nums}
 #token-movement[hidden]{display:none}
 #token-movement strong{font-size:20px}
+#token-movement-components{display:block;color:#dfd8c6;font-size:12px;line-height:1.5;margin-top:3px;white-space:normal}
+@media(max-width:700px){#token-movement{top:auto;bottom:max(66px,calc(env(safe-area-inset-bottom) + 60px));max-width:calc(100% - 104px)}}
 #token-quick-delete{position:absolute;left:max(12px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));z-index:2;display:flex;align-items:center;gap:8px;max-width:calc(100% - 85px);padding:10px 13px;border:1px solid #e8a4a4;border-radius:10px;background:#44282deb;color:#ffdddd;font-size:13px;box-shadow:0 4px 16px #0005}
 #token-quick-delete[hidden]{display:none}
 #token-quick-delete svg{width:17px;height:17px;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
@@ -102,7 +104,7 @@ button:focus-visible,a:focus-visible{outline:2px solid #f6ddaa;outline-offset:3p
  <p id="altitude-status" role="status">Quota dal piano di partenza.</p>
 </section>
 <button type="button" id="token-quick-delete" hidden aria-label="Elimina pedina selezionata"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V3h8v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg><span>Elimina pedina</span></button>
-<div id="token-movement" hidden aria-label="Distanza dello spostamento"><strong id="token-metres">0 m</strong><span id="token-squares"></span></div>
+<div id="token-movement" hidden aria-label="Distanza dello spostamento"><strong id="token-metres">0 m</strong><span id="token-squares"></span><span id="token-movement-components"><span id="token-horizontal"></span> · <span id="token-vertical"></span></span></div>
 </main>
 <script type="module">
 import * as THREE from 'three';
@@ -165,7 +167,12 @@ const surfaceNormal=new THREE.Vector3();
 const DND_SQUARE_METRES=1.5;
 // The bundled GLB has audited world-space metre dimensions (39.78897 m long).
 // Keep existing world positions and use the exact same metric for both tools.
-function distanceMetres(a,b){return a.distanceTo(b);}
+function movementComponents(a,b){
+ const horizontal=Math.hypot(b.x-a.x,b.z-a.z);
+ const vertical=b.y-a.y;
+ return {horizontal,vertical,total:Math.hypot(horizontal,vertical)};
+}
+function distanceMetres(a,b){return movementComponents(a,b).total;}
 function metricText(n){return n.toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2});}
 function deckHit(event,offsetX=0,offsetY=0){
  if(!ship)return null;
@@ -352,6 +359,7 @@ function clearMeasurement(){
 }
 function setMeasuring(active){
  if(active&&!metricReady)return;
+ if(active)hideMovement();
  if(active&&tokenMode)setTokenMode(false);
  measuring=active;
  tapTime=0;
@@ -441,6 +449,9 @@ const MAX_ALTITUDE=300;
 const movementReadout=document.querySelector('#token-movement');
 const movementMetres=document.querySelector('#token-metres');
 const movementSquares=document.querySelector('#token-squares');
+const movementHorizontal=document.querySelector('#token-horizontal');
+const movementVertical=document.querySelector('#token-vertical');
+let movementTimer=0;
 const tokenGroup=new THREE.Group();
 scene.add(tokenGroup);
 const TOKEN_KEY='nave-3d:ship-pinnace:tokens:v1';
@@ -462,17 +473,24 @@ const movementLineGeometry=new THREE.BufferGeometry().setFromPoints([new THREE.V
 const movementLine=new THREE.Line(movementLineGeometry,new THREE.LineBasicMaterial({color:0xffe6a1,depthTest:false,depthWrite:false}));
 movementLine.renderOrder=12;movementLine.visible=false;movementLine.frustumCulled=false;
 tokenGroup.add(movementLine);
-function showMovement(){
- const t=dragToken.token;
- const metres=distanceMetres(dragToken.origin,t.group.position);
- movementMetres.textContent=metricText(metres)+' m';
- movementSquares.textContent=' · '+Math.round(metres/DND_SQUARE_METRES)+' quadretti';
- const a=dragToken.origin,b=t.group.position;
+function showMovementBetween(a,b,transient=false){
+ clearTimeout(movementTimer);
+ const {horizontal,vertical,total}=movementComponents(a,b);
+ movementMetres.textContent=metricText(total)+' m';
+ const squares=total/DND_SQUARE_METRES;
+ movementSquares.textContent=' · '+(Math.abs(squares-Math.round(squares))<=.0021?String(Math.round(squares)):metricText(squares))+' quadretti';
+ movementHorizontal.textContent='Orizz. '+metricText(horizontal)+' m';
+ movementVertical.textContent='Dislivello '+(vertical>.005?'+':vertical<-.005?'−':'')+metricText(Math.abs(vertical))+' m';
  const p=movementLineGeometry.attributes.position;
  p.setXYZ(0,a.x,a.y+.035,a.z);p.setXYZ(1,b.x,b.y+.035,b.z);p.needsUpdate=true;
  movementLine.visible=true;movementReadout.hidden=false;
+ if(transient)movementTimer=setTimeout(hideMovement,3200);
 }
-function hideMovement(){movementLine.visible=false;movementReadout.hidden=true;}
+function showMovement(){
+ const t=dragToken.token;
+ showMovementBetween(dragToken.origin,t.group.position);
+}
+function hideMovement(){clearTimeout(movementTimer);movementTimer=0;movementLine.visible=false;movementReadout.hidden=true;}
 function isEditing(event){return /^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName||'')||event.target?.isContentEditable;}
 function shipHit(event,offsetX=0,offsetY=0){return deckHit(event,offsetX,offsetY);}
 function tokenHit(event){
@@ -590,12 +608,15 @@ function landToken(t){
 function setAltitude(value){
  const t=selectedToken;
  if(!t||dragToken||measuring||!Number.isFinite(value)||value<0||value>MAX_ALTITUDE)return;
+ const origin=t.group.position.clone();
  const rounded=Math.round(value*100)/100;
  if(rounded===0&&t.altitude>0){if(!landToken(t))return;}
  else{t.group.position.y+=rounded-t.altitude;t.altitude=rounded;}
  refreshLabel(t);updateFlightGuide(t);updateTokenPanel();persistTokens();
  altitudeInput.value=String(t.altitude);
- altitudeStatus.textContent='Quota dal piano di partenza.';
+ const delta=movementComponents(origin,t.group.position);
+ altitudeStatus.textContent='Ultimo spostamento: '+metricText(delta.total)+' m'+(delta.vertical>0?' in salita':delta.vertical<0?' in discesa':'')+'. Quota dal piano di partenza.';
+ if(delta.total>0)showMovementBetween(origin,t.group.position,true);
 }
 altitudeUp.addEventListener('click',()=>setAltitude(Math.min(MAX_ALTITUDE,selectedToken.altitude+DND_SQUARE_METRES)));
 altitudeDown.addEventListener('click',()=>setAltitude(Math.max(0,selectedToken.altitude-DND_SQUARE_METRES)));
@@ -671,6 +692,7 @@ function updateTokenPanel(){
  tokenHint.textContent=placingToken?'Tocca un punto sul ponte.':selectedToken?'Trascina a scatti di 1,5 m o premi Elimina.':'Aggiungi o seleziona una pedina. Puoi trascinarle anche a pannello chiuso.';
 }
 function selectToken(t){
+ hideMovement();
  selectedToken=t;
  altitudeStatus.textContent='Quota dal piano di partenza.';
  if(t){tokenName.value=t.name;tokenColor.value=t.color;altitudeInput.value=String(t.altitude);}
@@ -710,6 +732,7 @@ tokenColor.addEventListener('input',()=>{
 });
 function deleteSelectedToken(){
  if(!selectedToken||dragToken||measuring)return;
+ hideMovement();
  const t=selectedToken;selectedToken=null;
  tokens.splice(tokens.indexOf(t),1);
  tokenGroup.remove(t.group);
